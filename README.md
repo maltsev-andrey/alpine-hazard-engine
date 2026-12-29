@@ -2,7 +2,7 @@
 
 **GPU ensemble simulation of rock-ice avalanche runout, calibrated on the 2025 Blatten event (Valais, Switzerland).**
 
-![status](https://img.shields.io/badge/status-phase%201%20of%208%20closed-blue)
+![status](https://img.shields.io/badge/status-phases%200%20and%201%20closed-blue)
 ![data](https://img.shields.io/badge/data-100%25%20open-brightgreen)
 ![source volume](https://img.shields.io/badge/source%20volume-9.0%20Mm%C2%B3%20(published%209.3)-orange)
 ![python](https://img.shields.io/badge/python-3.11-blue)
@@ -17,10 +17,11 @@
 | | |
 |---|---|
 | **Event** | Birch glacier collapse and rock-ice avalanche, Blatten VS, 28 May 2025 |
-| **Goal** | Open GPU ensemble engine with Bayesian calibration of friction and entrainment |
+| **Goal** | Direct-sampling Bayesian test of frictional weakening, with a transfer test on Bondo 2017 |
 | **Data** | Open government and open science data only, 110 files, 2.16 GB, no login |
 | **Source volume recovered** | 9.0 Mm³ from our own DEM differencing, published value 9.3 Mm³ |
-| **Co-registration of the two flights** | median -0.01 m, NMAD 0.41 m on stable terrain |
+| **Deposit volume recovered** | 9.32 Mm³ inside the published footprint, published value 9.33 Mm³ |
+| **Co-registration of the two flights** | median -0.02 m, NMAD 0.39 m on bare ground (8.5 m under canopy) |
 | **Cross-check vs official swisstopo difference map** | median offset 0.05 m |
 | **Current state** | Phase 1 (data) closed, 6/6 acceptance gates. No flow solver yet. |
 
@@ -35,24 +36,28 @@
 
 ## Why this project
 
-On 28 May 2025 about 9.3 million m³ of rock and ice from the Birch glacier buried most of the village of Blatten. The event has since been reconstructed in the literature (Kang et al. 2026), which found that models reproduce the runout only with strongly reduced basal friction.
+On 28 May 2025 about 9.3 million m³ of rock and ice from the Birch glacier buried most of the village of Blatten. The event has been reconstructed in the literature (Kang et al. 2026), with the conclusion that models reproduce the runout only with strongly reduced basal friction.
 
-This project does not claim a first simulation. It builds an **open, reproducible GPU ensemble engine** on top of the open data: thousands of forward runs, a Bayesian posterior over friction and entrainment instead of one best-fit value, and a transfer test on a second Swiss event without retuning.
+Open GPU runout solvers exist (SynxFlow, ORIN-3D), and Bayesian calibration of runout models is established (Zhao and Kowalski 2022; Deng and Aaron 2025). This project claims none of those as new. It is an **open, fully reproducible GPU pipeline** that:
 
-Working research question: *how much of the Blatten runout uncertainty comes from basal friction and how much from entrained volume, and does the calibrated parameter set transfer to another event?*
+1. samples the Bayesian posterior of friction parameters for Blatten directly from the solver, without an emulator;
+2. asks whether the deposit map and the seismic force history can discriminate between friction laws at all (in the published 49-run sensitivity table a constant Voellmy law at 5° scores practically the same as a μ(I) law);
+3. checks transferability on Bondo 2017 with real observations.
+
+See [docs/wiki/02-state-of-the-art.md](docs/wiki/02-state-of-the-art.md) for the prior-art review behind this claim.
 
 ## Roadmap
 
 | Phase | Content | State |
 |---|---|---|
-| 0 | Prior-art review, final wording of the claim | open |
+| 0 | Prior-art review and project claim | **closed** |
 | 1 | Open data, model grids, DEM of difference, volume balance | **closed, 6/6** |
 | 2 | CPU reference solver: depth-averaged flow on steep terrain, Voellmy friction | next |
 | 3 | CUDA port, bit-identity against the reference | |
-| 4 | Batched ensemble engine | |
-| 5 | Bayesian calibration on deposit map and seismic force history | |
-| 6 | Entrainment and ice fraction | |
-| 7 | Transfer test on a second event (Bondo 2017 candidate) | |
+| 4 | Batched ensemble engine: many scenarios per GPU launch | |
+| 5 | Bayesian posterior by direct sampling, constant friction, on deposit map and seismic force history | |
+| 6 | Frictional weakening law, Bayesian model comparison, emulator vs direct sampling | |
+| 7 | Transfer test on Bondo 2017 with real observations | |
 | 8 | Video, performance report, v1.0 | |
 
 ## Phase 1: data and volume balance
@@ -71,7 +76,8 @@ Results (10 m grid, 5 m in brackets):
 |---|---|---|
 | Source zone loss, 30 May vs swissALTI3D | **9.00 (9.05) Mm³** | published: 9.3 Mm³ |
 | Source zone loss, 30 May vs 19 May | 4.36 (4.39) Mm³ | 19 May flight covers 70% of the zone |
-| Deposit gain below 2400 m, 30 May vs 19 May | 18.14 (18.37) Mm³ | about twice the source, open point |
+| Deposit volume inside the published footprint, vs bare earth | **9.32 Mm³** | published: 9.33 Mm³ |
+| Raw gain below 2400 m, 30 May vs 19 May | 18.14 (18.37) Mm³ | not a deposit volume: 10 Mm³ is canopy mismatch |
 | Loss inside the deposit zone | 10.01 (10.36) Mm³ | forest and buildings removed (surface model) |
 | Apparent loss above 3400 m | 9.81 (9.83) Mm³ | photogrammetry artefact, excluded |
 
@@ -81,7 +87,13 @@ Findings worth knowing before using this data:
 - Fill values appear at both ends (-3.4e38 and about +1e37). Filter by a physical elevation window.
 - A surface model sees forest. Against bare-earth terrain the canopy shows as 150 Mm³ of fake "gain"; swept forest shows as "loss".
 - Nothing failed above the Kleines Nesthorn summit (3342 m). The "loss" above 3400 m sits at the flight block edge.
+- A difference of two surface models is not a deposit map: under canopy the 30 May surface sits a median 7 m above the 19 May one.
+- The Nesthorn rock scar emptied before 28 May. The published release body sits lower, on the glacier (2549 to 2970 m).
 - The 2025 swissALTI3D tiles available for this domain (8 tiles) do not cover the event area.
+
+![Deposit against the published map](docs/figures/phase1_deposit_vs_ref.png)
+
+*Left: published deposit thickness (Kang et al. 2026). Middle: our 30 May minus 19 May map. Right: difference. The blue areas outside the outline are forest canopy, not deposit.*
 
 Details: [docs/wiki/01-phase1-data.md](docs/wiki/01-phase1-data.md).
 
@@ -95,6 +107,7 @@ python fetch_data.py      # 2.16 GB, idempotent, writes data/raw/manifest.json
 python build_dem.py       # grids, difference maps, zone budget
 python test_phase1.py     # 6 acceptance gates
 python plot_dod.py        # docs/figures/phase1_dod.png
+python compare_ref.py     # comparison with the published deposit (needs data/ref)
 ```
 
 ## Data sources and attribution

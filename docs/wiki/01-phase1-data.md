@@ -1,6 +1,6 @@
 # 01 Phase 1: data and volume balance
 
-Closed 29 Dec 2026 with 6/6 acceptance gates.
+Closed 29 Dec 2026 with 6/6 acceptance gates. Revised the same day after comparison with the published reference data (section "Comparison with the published reconstruction"): the deposit figure and gate T4 were corrected, the source volume stands.
 
 ## Purpose
 
@@ -40,11 +40,12 @@ Second-event candidates probed, not downloaded: Bondo 2017 surface models of 25 
 | Source zone loss, dod_total | 9.00 Mm3 | 9.05 Mm3 | published 9.3 Mm3 (Kang et al. 2026) |
 | Mean elevation of source loss | 2993 m | | |
 | Source zone loss, dod_event | 4.36 Mm3 | 4.39 Mm3 | 19 May flight covers 70% of the zone |
-| Deposit gain below 2400 m, dod_event | 18.14 Mm3 | 18.37 Mm3 | mean elevation 1784 m |
+| Gain below 2400 m, dod_event | 18.14 Mm3 | 18.37 Mm3 | **not a deposit volume**: 10 Mm3 of it is canopy mismatch between the two flights, see comparison section |
 | Loss inside deposit zone, dod_event | 10.01 Mm3 | 10.36 Mm3 | forest and buildings removed |
 | Apparent loss above 3400 m, dod_total | 9.81 Mm3 | 9.83 Mm3 | artefact |
 | Apparent gain below 2400 m, dod_total | 149.5 Mm3 | 150.4 Mm3 | forest canopy, not deposit |
-| Co-registration, stable terrain | median -0.01 m, NMAD 0.41 m | | |
+| Co-registration, bare ground only | median -0.02 m, NMAD 0.39 m, p95 4.7 m | | valid for open ground, not under canopy |
+| Event map under canopy | median +7.05 m, NMAD 8.46 m, p95 24.8 m | | 30 May surface sits higher over forest than 19 May |
 | Official swisstopo diff minus dod_event | median 0.05 m, NMAD 1.36 m | 0.05 m, 1.23 m | same baseline, pipeline confirmed |
 
 Volume balance by elevation band (5 m grid, Mm3):
@@ -74,9 +75,31 @@ Volume balance by elevation band (5 m grid, Mm3):
 | T1 manifest integrity | all files present with recorded size | PASS, 110 files |
 | T2 pre-event terrain | full coverage, plausible elevations | PASS, 1232 to 3930 m |
 | T3 flight coverage | both flights valid at the event centre | PASS |
-| T4 co-registration | median below 0.5 m, NMAD below 1.5 m | PASS, -0.01 m / 0.41 m |
+| T4 co-registration | median below 0.5 m, NMAD below 1.5 m | PASS, -0.01 m / 0.41 m. Weak gate: it uses only cells that changed less than 2 m, so it cannot see canopy noise. To be replaced by the land-cover split of compare_ref.py. |
 | T5 volume balance | order of the published volume | PASS, 14.69 / 19.44 Mm3 |
-| T6 zones | source within 0.7 to 1.4 of published, deposit above 0.7 of source, source 500 m above deposit | PASS, 9.00 Mm3 at 2993 m, 18.14 Mm3 at 1784 m |
+| T6 zones | source within 0.7 to 1.4 of published, deposit above 0.7 of source, source 500 m above deposit | PASS, 9.00 Mm3 at 2993 m. The deposit half of this gate passed on an inflated number and needs the published footprint as mask. |
+
+## Comparison with the published reconstruction
+
+Reference: Kang et al. 2026, Zenodo record 21511788 (CC BY 4.0), selected files extracted to data/ref. Script: `compare_ref.py`.
+
+![Deposit comparison](phase1_deposit_vs_ref.png)
+
+| Quantity | Ours | Published | Comment |
+|---|---|---|---|
+| Deposit volume | 9.32 Mm3 (30 May minus swissALTI3D 2024, negatives clipped, inside their footprint) | 9.33 Mm3 | volumes agree; cell correlation only 0.56, NMAD 3.7 m, so their raster is not built exactly this way |
+| Deposit max thickness | | 34.2 m | field value in the literature: up to 32 m |
+| Deposit footprint | | 1.44 km2, 1402 to 3335 m | includes the thin trail up to the scar |
+| Event map gain inside their footprint | 6.36 Mm3 | | correlation with their thickness 0.375: the 19 May surface has houses and forest under the deposit |
+| Event map gain outside their footprint | 12.01 Mm3 | 0 | 10.02 Mm3 of it under canopy |
+| Cells with gain above 40 m | 425 cells, 0.62 Mm3 | | 4 cells inside the footprint, artefacts |
+| Release volume, vertical | 9.00 Mm3 (source box, 2400 to 3400 m) | 9.36 Mm3 (SHALTOP m.d, slope-normal 7.92 Mm3 on a 33 degree slope) | |
+| Release location | glacier plus Nesthorn rock scar | one body, 0.169 km2, E 2630452 to 2631036, N 1138760 to 1139408, terrain 2549 to 2970 m, up to 100 m thick | their body lies fully inside our source box |
+| Terrain | swissALTI3D 2024 | z.d, 513 x 397 at 8 m, rows south to north, relative to 1390.9 m | correlation 0.9999, residual NMAD 1.26 m |
+
+Published friction parameters (SHALTOP params.txt): Coulomb 8 degrees; Voellmy 5 degrees with xi 2500; mu(I) 2 to 12 degrees with grain 0.5 m; velocity weakening 17 to 7 degrees with u_w 2.
+
+The misfit table (blatten_misfits.csv) holds 49 runs scored on trimline ratio, deposit RMSE and force correlation, combined into a weighted z-score. The two best rows are a mu(I) run (1.299) and a constant Voellmy run with 5 degrees and xi 3000 (1.290).
 
 ## Lessons
 
@@ -86,18 +109,23 @@ Volume balance by elevation band (5 m grid, Mm3):
 4. **Artefact above the summit.** Kleines Nesthorn is 3342 m. The 9.8 Mm3 "lost" above 3400 m lie at the flight block edge next to a speckled region.
 5. **19 May flight is partial.** It covers 11% of the domain and 70% of the source zone, and part of the rock had already fallen onto the glacier before it. The event map alone underestimates the source by half.
 6. **No post-event bare-earth terrain.** The 8 swissALTI3D tiles of 2025 do not cover the event area.
-7. **Extract location.** The package unpacks a top-level alpine-hazard-engine directory. Extract it in /nfs/shared/projects, not inside src.
+7. **A difference of two surface models is not a deposit map.** Outside the mapped deposit the event map gains 12 Mm3, of which 10 Mm3 lie under canopy, where the 30 May surface sits a median 7 m above the 19 May surface. Inside the deposit the pre-event surface carries houses and trees. Deposit volume must be measured against bare earth and inside a mapped footprint.
+8. **A gate that filters its own input proves little.** T4 measured noise only on cells with small change and reported 0.41 m. Split by land cover, bare ground gives 0.39 m and canopy 8.5 m.
+9. **The rock was already on the glacier.** The Nesthorn scar (3000 to 3400 m) emptied before 28 May. The published release body sits at 2549 to 2970 m. Taking the scar as release location would start part of the mass about 400 m too high.
+10. **Extract location.** The package unpacks a top-level alpine-hazard-engine directory. Extract it in /nfs/shared/projects, not inside src.
 
 ## Decisions for phase 2
 
-- Release mass = loss thickness of dod_total inside the source zone (above the treeline, so no canopy bias).
-- Sliding surface in the source zone = 30 May surface. Terrain everywhere else = swissALTI3D 2024.
+- Baseline initial condition = the published SHALTOP release mass (m.d) and terrain (z.d), on their 513 x 397 grid at 8 m. Their five runs become a direct benchmark; the first solver gate is to reproduce the Voellmy run (5 degrees, xi 2500) from identical inputs.
+- Our own release reconstruction is kept as an alternative for the uncertainty analysis.
+- Deposit target for calibration = the published deposit raster inside its footprint.
 
 ## Open points
 
-- Deposit gain (18.1 Mm3) is about twice the source (9.0 Mm3). Candidates: entrainment along the path, the dammed Lonza lake surface, intact ice two days after the event. To be checked against the deposit reconstruction in the Zenodo dataset.
-- swissALTI3D 2024 and the 30 May flight are a year apart; glacier change and May snow cover are inside the 9.0 Mm3.
-- Phase 0 prior-art review.
+- How the published deposit raster was built (volume matches ours to 0.1%, pattern correlates at 0.56). Needs the methods section of the paper.
+- Whether z.d inside the release area is the pre-event surface or the sliding surface. First check of phase 2.
+- Why the 30 May surface is higher over forest than the 19 May one (matching quality of the quick product, or leaf-out). Not needed for the model, noted for honesty.
+- Layout of force_history_inversion.npz: t (380), forces (9 x 380), mag (4 x 380), angles (2 x 380). To be decoded from notebook 003.
 
 ## Reproduce
 
@@ -109,6 +137,7 @@ python fetch_data.py
 python build_dem.py
 python test_phase1.py
 python plot_dod.py
+python compare_ref.py   # needs data/ref, see README
 ```
 
 ## Code
@@ -203,6 +232,13 @@ SOURCE_ELEV_M = (2400.0, 3400.0)
 DEPOSIT_ELEV_MAX_M = 2400.0
 # Nothing failed above the Nesthorn summit: "loss" up there is DSM artefact.
 ARTEFACT_ELEV_MIN_M = 3400.0
+
+# ---------------------------------------------------------------- reference
+# Selected files of Kang et al. 2026 (Zenodo 21511788), extracted by hand.
+REF = ROOT / "data" / "ref" / "blatten_clean"
+REF_DEPOSIT = REF / "Data" / "DEM_ortho" / "tiff_files" / "deposit_all_5m.tiff"
+REF_SHALTOP = REF / "Simulations" / "Shaltop" / "Voellmy"
+REF_THICKNESS_MIN_M = 0.05   # thickness threshold used in their misfit table
 ```
 
 ### `fetch_data.py`
@@ -839,6 +875,185 @@ def main():
     for b, a1, a2, a3 in zip(lo, l_ev, g_ev, l_tot):
         print(f"{b:5.0f}-{b + BAND_M:<5.0f}  {a1:10.2f}  {a2:10.2f}  {a3:10.2f}")
     print(f"{'sum':11s}  {l_ev.sum():10.2f}  {g_ev.sum():10.2f}  {l_tot.sum():10.2f}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### `compare_ref.py`
+
+```python
+#!/usr/bin/env python3
+"""Phase 1 addendum: our difference maps against the published deposit map.
+
+Reference: Kang et al. 2026, Zenodo 21511788, deposit_all_5m.tiff.
+Answers: why is our deposit gain (18 Mm3) twice the published one (9.3 Mm3)?
+
+Writes docs/figures/phase1_deposit_vs_ref.png and prints the budget.
+
+Run:  python compare_ref.py
+"""
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.warp import reproject
+from scipy.ndimage import binary_dilation
+
+import config as C
+from build_dem import nmad, target_grid
+
+RES = 5.0
+
+
+def main():
+    g = np.load(C.DEM / f"grid_{RES:g}m.npz")
+    z, ev, tot = g["dtm_pre"], g["dod_event"], g["dod_total"]
+    transform, nx, ny = target_grid(RES)
+    cell = RES * RES / 1e6
+
+    ref = np.full((ny, nx), np.nan, dtype=np.float32)
+    with rasterio.open(C.REF_DEPOSIT) as s:
+        a = s.read(1).astype(np.float32)
+        if s.nodata is not None:
+            a[a == s.nodata] = np.nan
+        a[~np.isfinite(a) | (np.abs(a) > 1e4)] = np.nan
+        ref_bounds = s.bounds
+        reproject(a, ref, src_transform=s.transform, src_crs=s.crs, src_nodata=np.nan,
+                  dst_transform=transform, dst_crs=C.CRS, dst_nodata=np.nan,
+                  resampling=Resampling.average)
+    cover = np.isfinite(ref)                       # extent of their raster
+    foot = cover & (ref > C.REF_THICKNESS_MIN_M)   # their deposit footprint
+    low = z < C.DEPOSIT_ELEV_MAX_M
+
+    print(f"reference raster extent {tuple(round(v) for v in ref_bounds)}")
+    print(f"reference deposit: {np.nansum(ref[foot]) * cell:.2f} Mm3 on "
+          f"{foot.sum() * cell:.2f} km2, max {np.nanmax(ref):.1f} m, "
+          f"elevation {np.nanmin(z[foot]):.0f}..{np.nanmax(z[foot]):.0f} m\n")
+
+    def vol(d, m, thr=None):
+        k = m & np.isfinite(d)
+        if thr is not None:
+            k &= d > thr
+        return float(d[k].sum() * cell), float(k.sum() * cell)
+
+    print("our event map (30 May minus 19 May), gain above "
+          f"{C.GAIN_THRESHOLD_M:g} m, below {C.DEPOSIT_ELEV_MAX_M:g} m:")
+    rows = (("inside their footprint", foot & low),
+            ("outside footprint, inside their raster", cover & ~foot & low),
+            ("outside their raster", ~cover & low))
+    for name, m in rows:
+        v, a = vol(ev, m, C.GAIN_THRESHOLD_M)
+        print(f"   {name:42s} {v:6.2f} Mm3 on {a:5.2f} km2")
+    v, a = vol(ev, foot)
+    print(f"   net change inside footprint (no threshold)  {v:6.2f} Mm3 on {a:5.2f} km2")
+    print(f"   footprint covered by the 19 May flight: "
+          f"{np.isfinite(ev[foot]).mean():.2f}\n")
+
+    k = foot & np.isfinite(ev)
+    d = ev[k] - ref[k]
+    print("cell by cell inside the footprint, ours minus theirs:")
+    print(f"   median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
+          f"correlation {np.corrcoef(ev[k], ref[k])[0, 1]:.3f}")
+    for lo, hi in ((0, 5), (5, 15), (15, 40)):
+        kk = k & (ref >= lo) & (ref < hi)
+        if kk.any():
+            print(f"   where theirs is {lo:2d}-{hi:2d} m: ours median "
+                  f"{np.median(ev[kk]):+6.2f} m ({kk.sum()} cells)")
+
+    big = np.isfinite(ev) & (ev > 40.0) & low
+    print(f"\nour cells with gain above 40 m: {big.sum()} cells, "
+          f"{ev[big].sum() * cell:.2f} Mm3, of which inside their footprint: "
+          f"{(big & foot).sum()}")
+
+    # ---- same comparison with the bare-earth baseline (what they most likely used)
+    totp = np.clip(tot, 0, None)
+    k = foot & np.isfinite(tot)
+    d = totp[k] - ref[k]
+    print("\nour total map (30 May minus swissALTI3D 2024), negatives clipped, inside footprint:")
+    print(f"   volume {totp[k].sum() * cell:.2f} Mm3 (published {np.nansum(ref[foot]) * cell:.2f}), "
+          f"coverage {k.sum() / foot.sum():.2f}")
+    print(f"   ours minus theirs: median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
+          f"correlation {np.corrcoef(totp[k], ref[k])[0, 1]:.3f}")
+
+    # ---- honest noise of the event map, by land cover (outside deposit and source)
+    e0, n0, e1, n1 = C.SOURCE_BOX_LV95
+    E = C.BBOX_LV95[0] + (np.arange(nx) + 0.5) * RES
+    N = C.BBOX_LV95[3] - (np.arange(ny) + 0.5) * RES
+    EE, NN = np.meshgrid(E, N)
+    srcbox = (EE > e0) & (EE < e1) & (NN > n0) & (NN < n1)
+    away = cover & ~binary_dilation(foot, iterations=10) & ~srcbox & np.isfinite(ev) & np.isfinite(tot)
+    print("\nnoise of the event map away from deposit and source:")
+    for name, m in (("bare ground (|total| < 1.5 m)", away & (np.abs(tot) < 1.5)),
+                    ("canopy (total > 5 m)", away & (tot > 5.0))):
+        if m.any():
+            x = ev[m]
+            print(f"   {name:30s} {m.sum() * cell:5.2f} km2: median {np.median(x):+.2f} m, "
+                  f"NMAD {nmad(x):.2f} m, p95 |x| {np.percentile(np.abs(x), 95):.1f} m, "
+                  f"gain above {C.GAIN_THRESHOLD_M:g} m: {x[x > C.GAIN_THRESHOLD_M].sum() * cell:.2f} Mm3")
+
+    # ---- their SHALTOP release mass and terrain (ASCII, 8 m grid)
+    try:
+        with rasterio.open(C.REF_DEPOSIT.with_name("deposit_all_8m.tiff")) as s8:
+            tr8, w8, h8 = s8.transform, s8.width, s8.height
+        m = np.loadtxt(C.REF_SHALTOP / "m.d").reshape(h8, w8)
+        zz = np.loadtxt(C.REF_SHALTOP / "z.d").reshape(h8, w8)
+        ours8 = np.full((h8, w8), np.nan, dtype=np.float32)
+        reproject(z, ours8, src_transform=transform, src_crs=C.CRS, src_nodata=np.nan,
+                  dst_transform=tr8, dst_crs=C.CRS, dst_nodata=np.nan,
+                  resampling=Resampling.average)
+        ok = np.isfinite(ours8)
+        best = None
+        for name, f in (("rows north to south", lambda a: a), ("rows south to north", np.flipud)):
+            c = np.corrcoef(f(zz)[ok], ours8[ok])[0, 1]
+            print(f"\nSHALTOP z.d as '{name}': correlation with our terrain {c:.4f}", end="")
+            if best is None or c > best[0]:
+                best = (c, name, f)
+        _, name, f = best
+        zz, m = f(zz), f(m)
+        off = float(np.nanmedian(ours8[ok] - zz[ok]))
+        print(f"\n   using '{name}', z offset {off:.1f} m, residual NMAD {nmad(ours8[ok] - zz[ok] - off):.2f} m")
+        gy, gx = np.gradient(zz, 8.0)
+        cosn = 1.0 / np.sqrt(1.0 + gx**2 + gy**2)
+        rel = m > 0
+        rr, cc = np.where(rel)
+        xe = tr8.c + (cc + 0.5) * tr8.a
+        yn = tr8.f + (rr + 0.5) * tr8.e
+        inbox = (xe > e0) & (xe < e1) & (yn > n0) & (yn < n1)
+        print(f"SHALTOP release: {rel.sum()} cells = {rel.sum() * 64 / 1e6:.3f} km2, max {m.max():.0f} m")
+        print(f"   volume as slope-normal thickness {m.sum() * 64 / 1e6:.2f} Mm3, "
+              f"as vertical thickness {(m[rel] / cosn[rel]).sum() * 64 / 1e6:.2f} Mm3, "
+              f"mean slope {np.degrees(np.arccos(cosn[rel].mean())):.0f} deg")
+        print(f"   extent E {xe.min():.0f}..{xe.max():.0f}, N {yn.min():.0f}..{yn.max():.0f}, "
+              f"terrain {zz[rel].min() + off:.0f}..{zz[rel].max() + off:.0f} m")
+        print(f"   release cells inside our source box: {inbox.mean():.2f}")
+    except (OSError, ValueError) as e:
+        print(f"\nSHALTOP inputs not read: {e}")
+
+    # figure, cropped to their raster
+    rows_, cols_ = np.where(cover)
+    sl = (slice(rows_.min(), rows_.max() + 1), slice(cols_.min(), cols_.max() + 1))
+    ext = [(C.BBOX_LV95[0] + sl[1].start * RES) / 1e3, (C.BBOX_LV95[0] + sl[1].stop * RES) / 1e3,
+           (C.BBOX_LV95[3] - sl[0].stop * RES) / 1e3, (C.BBOX_LV95[3] - sl[0].start * RES) / 1e3]
+    fig, ax = plt.subplots(1, 3, figsize=(21, 6.5))
+    panels = ((np.where(foot, ref, np.nan), "Published deposit thickness (Kang et al. 2026)", "viridis", 0, 35),
+              (np.where(np.abs(ev) > 1, ev, np.nan), "Ours: 30 May minus 19 May 2025", "RdBu", -35, 35),
+              (np.where(cover, ev - np.nan_to_num(ref), np.nan), "Ours minus published", "RdBu", -20, 20))
+    for a, (d, title, cmap, lo, hi) in zip(ax, panels):
+        a.imshow(z[sl], cmap="gray", extent=ext)
+        im = a.imshow(d[sl], cmap=cmap, vmin=lo, vmax=hi, extent=ext, alpha=0.9)
+        a.contour(foot[sl].astype(float), levels=[0.5], colors="k", linewidths=0.7,
+                  extent=ext, origin="upper")
+        a.set_title(title, fontsize=10)
+        a.set_xlabel("E LV95 [km]"); a.set_ylabel("N LV95 [km]")
+        fig.colorbar(im, ax=a, shrink=0.75, label="m")
+    out = C.ROOT / "docs" / "figures" / "phase1_deposit_vs_ref.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout(); fig.savefig(out, dpi=130)
+    print(f"\nwritten: {out}")
 
 
 if __name__ == "__main__":

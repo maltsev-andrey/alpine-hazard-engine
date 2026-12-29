@@ -85,3 +85,10 @@ SOURCE_ELEV_M = (2400.0, 3400.0)
 DEPOSIT_ELEV_MAX_M = 2400.0
 # Nothing failed above the Nesthorn summit: "loss" up there is DSM artefact.
 ARTEFACT_ELEV_MIN_M = 3400.0
+
+# ---------------------------------------------------------------- reference
+# Selected files of Kang et al. 2026 (Zenodo 21511788), extracted by hand.
+REF = ROOT / "data" / "ref" / "blatten_clean"
+REF_DEPOSIT = REF / "Data" / "DEM_ortho" / "tiff_files" / "deposit_all_5m.tiff"
+REF_SHALTOP = REF / "Simulations" / "Shaltop" / "Voellmy"
+REF_THICKNESS_MIN_M = 0.05   # thickness threshold used in their misfit table
