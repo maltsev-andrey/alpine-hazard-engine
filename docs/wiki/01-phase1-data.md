@@ -31,7 +31,7 @@ Second-event candidates probed, not downloaded: Bondo 2017 surface models of 25 
 4. Zone budget: source box E 2630200 to 2631400, N 1138300 to 1139600, elevation 2400 to 3400 m; deposit = gain below 2400 m; everything above 3400 m is treated as artefact.
 5. `plot_dod.py` draws the maps and the balance per 200 m elevation band.
 
-![DEM of difference](phase1_dod.png)
+![DEM of difference](../figures/phase1_dod.png)
 
 ## Results
 
@@ -83,7 +83,7 @@ Volume balance by elevation band (5 m grid, Mm3):
 
 Reference: Kang et al. 2026, Zenodo record 21511788 (CC BY 4.0), selected files extracted to data/ref. Script: `compare_ref.py`.
 
-![Deposit comparison](phase1_deposit_vs_ref.png)
+![Deposit comparison](../figures/phase1_deposit_vs_ref.png)
 
 | Quantity | Ours | Published | Comment |
 |---|---|---|---|
