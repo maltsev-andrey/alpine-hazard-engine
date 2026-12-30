@@ -21,7 +21,9 @@ BBOX_LV95 = (2624000.0, 1136000.0, 2633000.0, 1143500.0)  # E_min, N_min, E_max,
 CRS = "EPSG:2056"
 
 # Grids produced by build_dem.py (cell size in metres).
-RESOLUTIONS = (10.0, 5.0)
+RESOLUTIONS = (20.0, 10.0, 5.0)
+MAIN_RES = 10.0    # grid used by the acceptance gates
+FINE_RES = 5.0     # grid used for figures and the reference comparison
 
 # ---------------------------------------------------------------- sources
 STAC_ROOTS = (
@@ -35,6 +37,17 @@ ALTI_MAX_YEAR = 2024          # never take a tile flown after the event
 ALTI_POST_YEAR = 2025         # tiles of this year are kept apart as "post" candidates
 ALTI_PREFERRED_SUFFIX = "_2_2056_5728.tif"     # 2 m GeoTIFF
 ALTI_FALLBACK_SUFFIX = "_0.5_2056_5728.tif"    # 0.5 m GeoTIFF
+
+# Pre-event LiDAR surface model (swissSURFACE3D Raster). Together with
+# swissALTI3D it gives object height (trees, houses) that is independent of
+# both Rapid Mapping flights: the land-cover mask for the noise analysis.
+# Note: "ch.swisstopo.swisssurface3d" (without -raster) is the LAS point cloud.
+SURF_COLLECTION = "ch.swisstopo.swisssurface3d-raster"
+SURF_MAX_YEAR = 2024
+SURF_BBOX_LV95 = (2627000.0, 1137500.0, 2632000.0, 1141600.0)  # 19 May flight area
+SURF_MERGE_RES = 1.0       # mosaic the 0.5 m tiles at 1 m to save memory
+BARE_MAX_M = 0.5           # object height below this = bare ground
+CANOPY_MIN_M = 3.0         # object height above this = canopy or building
 
 # swisstopo Rapid Mapping flights (collection of special flights).
 RAM_COLLECTION = "ch.swisstopo.spezialbefliegungen"
@@ -87,8 +100,43 @@ DEPOSIT_ELEV_MAX_M = 2400.0
 ARTEFACT_ELEV_MIN_M = 3400.0
 
 # ---------------------------------------------------------------- reference
-# Selected files of Kang et al. 2026 (Zenodo 21511788), extracted by hand.
+# Selected files of Kang et al. 2026 (Zenodo 21511788), see extract_reference.py.
 REF = ROOT / "data" / "ref" / "blatten_clean"
 REF_DEPOSIT = REF / "Data" / "DEM_ortho" / "tiff_files" / "deposit_all_5m.tiff"
 REF_SHALTOP = REF / "Simulations" / "Shaltop" / "Voellmy"
 REF_THICKNESS_MIN_M = 0.05   # thickness threshold used in their misfit table
+REF_MISFITS = REF / "Data" / "blatten_misfits.csv"
+REF_ZIP = RAW / "zenodo" / "blatten_clean.zip"
+REF_PATTERNS = (
+    "blatten_clean/README_Blatten.md", "blatten_clean/environment.yml",
+    "blatten_clean/Data/blatten_misfits.csv",
+    "blatten_clean/Data/Seismic/*",
+    "blatten_clean/Data/DEM_ortho/tiff_files/deposit_all_*",
+    "blatten_clean/Data/DEM_ortho/tiff_files/mask_*",
+    "blatten_clean/Data/DEM_ortho/tiff_files/DEM_swissalt3d2024_*",
+    "blatten_clean/Data/DEM_ortho/shp_files/fig1_*",
+    "blatten_clean/Data/DEM_ortho/shp_files/Fam*",
+    "blatten_clean/Data/DEM_ortho/shp_files/merged_boundary.gpkg",
+    "blatten_clean/Data/DEM_ortho/shp_files/flowlines.geojson",
+    "blatten_clean/Simulations/Shaltop/*/params.txt",
+    "blatten_clean/Simulations/Shaltop/*/z.d",
+    "blatten_clean/Simulations/Shaltop/*/m.d",
+    "blatten_clean/Simulations/Shaltop/*/data2/*.d",
+    "blatten_clean/Simulations/Shaltop/*/data2/plotmat.dat",
+    "blatten_clean/Simulations/MPM/*/force_history.csv",
+    "blatten_clean/Codes/visualization/utils/*.py",
+    "blatten_clean/Codes/visualization/00[34]_*.ipynb",
+)
+REF_SUMMARY = DEM / "ref_summary.json"
+
+# ---------------------------------------------------------------- gates
+# Acceptance tolerances of test_phase1.py. Two-sided where a reference exists.
+TOL_SOURCE_VOLUME = 0.15        # T6: source volume vs published
+TOL_GRID_SPREAD = 0.03          # T8: spread of the source volume over the grids
+TOL_COREG_MEDIAN_M = 0.25       # T9: bare stable ground, independent mask
+TOL_COREG_NMAD_M = 1.0
+MIN_STABLE_AREA_KM2 = 0.2
+TOL_DEPOSIT_VOLUME = 0.10       # T10: deposit volume inside published footprint
+MIN_DEPOSIT_CORR = 0.8          # T11: thickness pattern vs published raster
+MAX_DEPOSIT_NMAD_M = 2.0
+TOL_RELEASE_VOLUME = 0.01       # T13: SHALTOP release, vertical, vs their table

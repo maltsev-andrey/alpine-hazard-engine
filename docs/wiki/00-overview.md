@@ -32,7 +32,7 @@ An open, fully reproducible GPU pipeline that samples the Bayesian posterior of 
 | Phase | Content | Gate | State |
 |---|---|---|---|
 | 0 | Prior-art review and claim | page 02 | closed 29 Dec 2026 |
-| 1 | Open data, grids, DEM of difference, volume balance | test_phase1.py 6/6 | closed 29 Dec 2026 |
+| 1 | Open data, grids, DEM of difference, volume balance | test_synthetic.py and test_phase1.py | completed 29 Dec 2026, gates revised 30 Dec after external review, gate T11 open |
 | 2 | CPU reference solver, Voellmy friction | analytic tests | next |
 | 3 | CUDA port | bit-identity vs reference | |
 | 4 | Batched ensemble engine | throughput benchmark | |

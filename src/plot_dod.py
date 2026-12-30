@@ -14,7 +14,7 @@ import numpy as np
 
 import config as C
 
-RES_TAG = f"{C.RESOLUTIONS[-1]:g}m"   # finest grid
+RES_TAG = f"{C.FINE_RES:g}m"
 BAND_M = 200.0
 CLIM_M = 60.0
 

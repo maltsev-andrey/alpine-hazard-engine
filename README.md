@@ -1,8 +1,10 @@
 # Alpine Hazard Engine
 
-**GPU ensemble simulation of rock-ice avalanche runout, calibrated on the 2025 Blatten event (Valais, Switzerland).**
+**An open-source research project developing a GPU-accelerated ensemble simulator for rock-ice avalanche runout, with the 2025 Blatten event (Valais, Switzerland) as its primary calibration case.**
 
-![status](https://img.shields.io/badge/status-phases%200%20and%201%20closed-blue)
+**Current status:** phase 1 completed (geospatial data preparation, DEM differencing, volume reconstruction, comparison with published observations). The numerical solver is the next phase. Nothing has been simulated or calibrated yet.
+
+![status](https://img.shields.io/badge/status-phase%201%20done%2C%20solver%20next-blue)
 ![data](https://img.shields.io/badge/data-100%25%20open-brightgreen)
 ![source volume](https://img.shields.io/badge/source%20volume-9.0%20Mm%C2%B3%20(published%209.3)-orange)
 ![python](https://img.shields.io/badge/python-3.11-blue)
@@ -18,12 +20,12 @@
 |---|---|
 | **Event** | Birch glacier collapse and rock-ice avalanche, Blatten VS, 28 May 2025 |
 | **Goal** | Direct-sampling Bayesian test of frictional weakening, with a transfer test on Bondo 2017 |
-| **Data** | Open government and open science data only, 110 files, 2.16 GB, no login |
+| **Data** | Open government and open science data only, 145 files, 2.72 GB, no login; every file verified against the provider's checksum |
 | **Source volume recovered** | 9.0 Mm³ from our own DEM differencing, published value 9.3 Mm³ |
 | **Deposit volume recovered** | 9.32 Mm³ inside the published footprint, published value 9.33 Mm³ |
-| **Co-registration of the two flights** | median -0.02 m, NMAD 0.39 m on bare ground (8.5 m under canopy) |
+| **Co-registration of the two flights** | bare ground: median -0.05 m, NMAD 0.38 m, p95 8.2 m; canopy: median +2.9 m, NMAD 5.9 m (mask from independent 2021 LiDAR) |
 | **Cross-check vs official swisstopo difference map** | median offset 0.05 m |
-| **Current state** | Phase 1 (data) closed, 6/6 acceptance gates. No flow solver yet. |
+| **Current state** | Phase 1 (data) completed. Gate suite revised after external review: 10 of 11 gates on real data pass, one (deposit thickness pattern) is open; synthetic pipeline test 17/17. No flow solver yet. |
 
 ## Table of contents
 
@@ -51,7 +53,7 @@ See [docs/wiki/02-state-of-the-art.md](docs/wiki/02-state-of-the-art.md) for the
 | Phase | Content | State |
 |---|---|---|
 | 0 | Prior-art review and project claim | **closed** |
-| 1 | Open data, model grids, DEM of difference, volume balance | **closed, 6/6** |
+| 1 | Open data, model grids, DEM of difference, volume balance | **completed**, one gate open |
 | 2 | CPU reference solver: depth-averaged flow on steep terrain, Voellmy friction | next |
 | 3 | CUDA port, bit-identity against the reference | |
 | 4 | Batched ensemble engine: many scenarios per GPU launch | |
@@ -103,16 +105,18 @@ Details: [docs/wiki/01-phase1-data.md](docs/wiki/01-phase1-data.md).
 python3.11 -m venv ~/alpine-hazard-engine && source ~/alpine-hazard-engine/bin/activate
 pip install -r requirements.txt
 cd src
-python fetch_data.py      # 2.16 GB, idempotent, writes data/raw/manifest.json
-python build_dem.py       # grids, difference maps, zone budget
-python test_phase1.py     # 6 acceptance gates
-python plot_dod.py        # docs/figures/phase1_dod.png
-python compare_ref.py     # comparison with the published deposit (needs data/ref)
+python test_synthetic.py      # T16: pipeline on synthetic rasters with exact volumes, needs no data
+python fetch_data.py          # 2.72 GB, idempotent, manifest with provider checksums
+python extract_reference.py   # 60 MB of the published reference dataset into data/ref
+python build_dem.py           # grids at 20, 10 and 5 m, difference maps, zone budget, provenance
+python compare_ref.py         # comparison with the published deposit, release mass and terrain
+python test_phase1.py         # acceptance gates T1 to T13
+python plot_dod.py            # docs/figures/phase1_dod.png
 ```
 
 ## Data sources and attribution
 
-- **swissALTI3D** and **Rapid Mapping** flights (collection `ch.swisstopo.spezialbefliegungen`): Source: Federal Office of Topography swisstopo, open government data.
+- **swissALTI3D**, **swissSURFACE3D Raster** and **Rapid Mapping** flights (collection `ch.swisstopo.spezialbefliegungen`): Source: Federal Office of Topography swisstopo, open government data.
 - **Reference reconstruction**: Kang et al. (2026), *Frictional weakening in the highly mobile 2025 Blatten rock and ice avalanche in Switzerland*, Communications Earth & Environment, doi:10.1038/s43247-026-03983-1. Dataset: Zenodo record 21511788, CC BY 4.0.
 
 No data is redistributed in this repository. `fetch_data.py` downloads everything from the original providers.

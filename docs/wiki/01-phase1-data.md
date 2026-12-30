@@ -1,6 +1,6 @@
 # 01 Phase 1: data and volume balance
 
-Closed 29 Dec 2026 with 6/6 acceptance gates. Revised the same day after comparison with the published reference data (section "Comparison with the published reconstruction"): the deposit figure and gate T4 were corrected, the source volume stands.
+Completed 29 Dec 2026. Revised twice: the same day after comparison with the published reference data, and on 30 Dec 2026 after an external review. The first gate suite reported 6/6; two of those gates could pass on wrong data and were replaced (section "Acceptance gates"). The source volume stands. One gate, the deposit thickness pattern, is open.
 
 ## Purpose
 
@@ -15,8 +15,9 @@ Prove that the project can be built on free public data, put all surfaces on one
 | Surface model 19 May 2025, 0.5 m | swisstopo Rapid Mapping, item ram-2025-05-19t12570000 | open | 145 MB |
 | Surface model 30 May 2025, 0.5 m, plus official difference map | item ram-2025-05-30t08090000 | open | |
 | Reference reconstruction, Kang et al. 2026 | Zenodo record 21511788 | CC BY 4.0 | 1.29 GB |
+| swissSURFACE3D Raster 0.5 m, 35 tiles of 2021 (pre-event LiDAR surface, used only for the land-cover mask) | swisstopo STAC, collection ch.swisstopo.swisssurface3d-raster | open government data | 0.56 GB |
 
-Total: 110 files, 2.16 GB, no login and no fee. Every file is logged in data/raw/manifest.json with URL, size and SHA-256.
+Total: 145 files, 2.72 GB, no login and no fee. Every file is logged in data/raw/manifest.json with URL, size and SHA-256.
 
 Second-event candidates probed, not downloaded: Bondo 2017 surface models of 25 Aug, 30 Aug and 5 Sep 2017 exist in the same collection.
 
@@ -68,16 +69,73 @@ Volume balance by elevation band (5 m grid, Mm3):
 | 3800-4000 | 0.00 | 0.00 | 4.44 |
 | sum | 15.10 | 19.68 | 24.05 |
 
+## Volume notation
+
+The balance separates five quantities. Mixing them was the main risk of the first version.
+
+| Symbol | Meaning | Value | Source |
+|---|---|---|---|
+| V_precursor | rock that fell from the Kleines Nesthorn flank onto the glacier before 28 May | about 4 Mm3 | literature (EGU26-19777); our scar loss at 3000 to 3400 m is 5.7 Mm3 since 2024 |
+| V_glacier | glacier ice in the released body | about a quarter of the total | literature: rock to ice about 3:1 |
+| V_release | mass in motion on 28 May | 9.36 Mm3 | published SHALTOP input, thickness read as slope-normal; their table states 9.35 |
+| V_entrained | material picked up along the path | not measured | |
+| V_deposit | final deposit | 9.33 Mm3 published; 9.32 Mm3 ours inside their footprint | |
+
+Our "source volume" of 9.00 Mm3 is none of these exactly. It is the cumulative surface loss in the source box between the swissALTI3D 2024 survey and 30 May 2025: V_precursor plus the glacier loss, plus a year of glacier change and the May snow cover. It agrees with V_release within 4%, which supports the order of magnitude and nothing finer.
+
+## Semantics of the published SHALTOP inputs
+
+| Question | Answer | Evidence |
+|---|---|---|
+| Grid | 513 x 397 cells, 8 m, rows south to north | params.txt; terrain correlation 0.9999 against 0.0175 for the other orientation |
+| Height reference of z.d | relative to 1390.9 m | median offset to swissALTI3D 2024, residual NMAD 1.26 m |
+| Is z.d the sliding surface? | yes | inside the release area z.d sits a median 0.62 m (p10 -0.74, p90 +2.16) from our 30 May surface, and a median 14.8 m below swissALTI3D 2024 |
+| Is the release mass contained in z.d? | no | same check |
+| Thickness stored in m.d | slope-normal, by indirect evidence | h / cos(slope) summed over cells gives 9.36 Mm3 against 9.35 Mm3 in their table; the plain sum of stored thickness times cell area gives 7.92, which is not a volume under this reading; params.txt sets hinit_vert 0 |
+| Shape of the release body | idealised | their vertical thickness has a median of 59 m, while our surfaces show a median of 24.5 m removed there between 19 and 30 May: the full volume is concentrated on the 0.169 km2 glacier footprint |
+| Cell area and conserved variable in SHALTOP | open | to be taken from the SHALTOP model papers, not inferable from the data |
+
 ## Acceptance gates
+
+The first suite (T1 to T6, 29 Dec) reported 6/6. Two of its gates were unsound:
+
+- T4 measured co-registration only on cells that had changed less than 2 m, so large errors were excluded before the statistic was computed.
+- T5 and the deposit half of T6 accepted the whole-map gain, which contains 10 Mm3 of canopy mismatch.
+
+Revised suite. Reference values are two-sided wherever a published number exists. Results are from the run of 30 Dec 2026: 10 passed, 1 open, 0 skipped, 0 failed.
 
 | Gate | Criterion | Result |
 |---|---|---|
-| T1 manifest integrity | all files present with recorded size | PASS, 110 files |
-| T2 pre-event terrain | full coverage, plausible elevations | PASS, 1232 to 3930 m |
+| T1 manifest integrity | all files present with recorded size | PASS (145 files) |
+| T2 pre-event terrain | full coverage, 1232 to 3930 m | PASS |
 | T3 flight coverage | both flights valid at the event centre | PASS |
-| T4 co-registration | median below 0.5 m, NMAD below 1.5 m | PASS, -0.01 m / 0.41 m. Weak gate: it uses only cells that changed less than 2 m, so it cannot see canopy noise. To be replaced by the land-cover split of compare_ref.py. |
-| T5 volume balance | order of the published volume | PASS, 14.69 / 19.44 Mm3 |
-| T6 zones | source within 0.7 to 1.4 of published, deposit above 0.7 of source, source 500 m above deposit | PASS, 9.00 Mm3 at 2993 m. The deposit half of this gate passed on an inflated number and needs the published footprint as mask. |
+| T6 source volume | within 15% of the published 9.3 Mm3, full coverage | PASS: 9.00 Mm3, -3.2% |
+| T7 checksums | files unchanged since download; provider checksums match (swisstopo multihash, Zenodo MD5) | PASS: 110 files re-hashed, none changed, provider checksum matched for all 145 files |
+| T8 grid independence | source volume at 5, 10, 20 m within 3% | PASS: 9.05, 9.00, 8.92 Mm3, spread 1.4% |
+| T9 co-registration | bare stable ground, median within 0.25 m, NMAD within 1.0 m; mask from pre-event LiDAR object height, independent of both flights | PASS: 2.06 km2, median -0.05 m, NMAD 0.38 m. The gate does not test the tail: p95 is 8.2 m |
+| T10 deposit volume | inside the published footprint, within 10% | PASS: 9.32 against 9.33 Mm3, -0.1% |
+| T11 deposit thickness pattern | correlation at least 0.8, NMAD at most 2.0 m against the published raster | OPEN: correlation 0.56, NMAD 3.74 m, RMSE 5.84 m |
+| T12 SHALTOP grid | orientation unambiguous, residual NMAD below 3 m | PASS: 0.9999 against 0.02, 1.26 m |
+| T13 SHALTOP release volume | slope-normal reading within 1% of their table | PASS: 9.36 against 9.35 Mm3, +0.1%; the plain sum (7.92) is 15.3% low |
+| T16 synthetic pipeline | box of exactly 200 000 m3 on flat and inclined ground, shifted, with a no-data hole and with fill values; 5, 10, 20 m | PASS 17/17 (test_synthetic.py) |
+
+T10 and T11 must be read together. The volume agrees to 0.1% while the pattern does not. Until the construction of the published raster is known, the volume match is not evidence that our map is right.
+
+T9 replaced the two earlier noise estimates, and the comparison shows why the mask has to be independent. All three are statistics of the 30 May minus 19 May map away from deposit and source:
+
+| Mask | Class | Area | Median | NMAD | p95 | Gain above 3 m |
+|---|---|---|---|---|---|---|
+| cells that changed less than 2 m (old T4) | "stable" | | -0.01 m | 0.41 m | below 2 m by construction | 0 by construction |
+| threshold on our own bare-earth difference | bare | 1.97 km2 | -0.02 m | 0.39 m | 4.7 m | 0.14 Mm3 |
+| | canopy | 1.11 km2 | +7.05 m | 8.46 m | 24.8 m | 10.02 Mm3 |
+| object height from 2021 LiDAR (T9) | bare | 2.06 km2 | -0.05 m | 0.38 m | 8.2 m | 1.84 Mm3 |
+| | canopy or building | 1.16 km2 | +2.91 m | 5.88 m | 22.9 m | 6.80 Mm3 |
+
+The centre of the bare-ground distribution is the same with every mask (0.4 m). The tails are not: the independent mask finds a p95 of 8.2 m and 1.84 Mm3 of apparent gain on ground that was bare in 2021, which the dependent mask had removed by its own selection. The canopy offset drops from 7.05 m to 2.91 m, because the old mask picked canopy cells by the height of the very surface being tested. The cause of the bare-ground tail is not established (candidates: real event effects outside the mapped footprint, photogrammetric errors on steep rock, land cover that changed between 2021 and 2025). The error distribution is not Gaussian, which the uncertainty analysis has to respect.
+
+T16 also quantified a bias of our own method: on a box that does not align with the grid, the thresholded volume (cells above 3 m only) is low by 0.1% at 5 m, 4.5% at 10 m and 3.6% at 20 m, while the plain sum is exact at every resolution. Thresholded volumes on coarse grids are biased low at the edges of a body. The real data show the same direction: the source volume falls from 9.05 to 9.00 to 8.92 Mm3 from 5 to 10 to 20 m.
+
+Not yet covered: sensitivity of the volumes to the source box, thresholds, horizontal shift and vertical bias, with spatially correlated errors (planned as a separate uncertainty analysis before the Bayesian calibration, which needs an error model for the deposit data).
 
 ## Comparison with the published reconstruction
 
@@ -112,7 +170,8 @@ The misfit table (blatten_misfits.csv) holds 49 runs scored on trimline ratio, d
 7. **A difference of two surface models is not a deposit map.** Outside the mapped deposit the event map gains 12 Mm3, of which 10 Mm3 lie under canopy, where the 30 May surface sits a median 7 m above the 19 May surface. Inside the deposit the pre-event surface carries houses and trees. Deposit volume must be measured against bare earth and inside a mapped footprint.
 8. **A gate that filters its own input proves little.** T4 measured noise only on cells with small change and reported 0.41 m. Split by land cover, bare ground gives 0.39 m and canopy 8.5 m.
 9. **The rock was already on the glacier.** The Nesthorn scar (3000 to 3400 m) emptied before 28 May. The published release body sits at 2549 to 2970 m. Taking the scar as release location would start part of the mass about 400 m too high.
-10. **Extract location.** The package unpacks a top-level alpine-hazard-engine directory. Extract it in /nfs/shared/projects, not inside src.
+10. **Similar collection names.** ch.swisstopo.swisssurface3d holds LAS point clouds; the raster product is ch.swisstopo.swisssurface3d-raster. Printing the asset names before downloading exposed it in one line.
+11. **Extract location.** The package unpacks a top-level alpine-hazard-engine directory. Extract it in /nfs/shared/projects, not inside src.
 
 ## Decisions for phase 2
 
@@ -123,7 +182,8 @@ The misfit table (blatten_misfits.csv) holds 49 runs scored on trimline ratio, d
 ## Open points
 
 - How the published deposit raster was built (volume matches ours to 0.1%, pattern correlates at 0.56). Needs the methods section of the paper.
-- Whether z.d inside the release area is the pre-event surface or the sliding surface. First check of phase 2.
+- Cell area and conserved variable of SHALTOP (see the semantics table). Needed before the benchmark run, not before the solver.
+- Full-text check of Kang et al. 2026 and Zhao and Kowalski 2022 against our claim.
 - Why the 30 May surface is higher over forest than the 19 May one (matching quality of the quick product, or leaf-out). Not needed for the model, noted for honesty.
 - Layout of force_history_inversion.npz: t (380), forces (9 x 380), mag (4 x 380), angles (2 x 380). To be decoded from notebook 003.
 
@@ -133,12 +193,16 @@ The misfit table (blatten_misfits.csv) holds 49 runs scored on trimline ratio, d
 # srv-tesla-bme
 cd /nfs/shared/projects/alpine-hazard-engine/src
 source ~/alpine-hazard-engine/bin/activate
+python test_synthetic.py
 python fetch_data.py
+python extract_reference.py
 python build_dem.py
+python compare_ref.py
 python test_phase1.py
 python plot_dod.py
-python compare_ref.py   # needs data/ref, see README
 ```
+
+build_dem.py writes data/dem/provenance.json (git commit, package versions, configuration hash, time) next to the results.
 
 ## Code
 
@@ -168,7 +232,9 @@ BBOX_LV95 = (2624000.0, 1136000.0, 2633000.0, 1143500.0)  # E_min, N_min, E_max,
 CRS = "EPSG:2056"
 
 # Grids produced by build_dem.py (cell size in metres).
-RESOLUTIONS = (10.0, 5.0)
+RESOLUTIONS = (20.0, 10.0, 5.0)
+MAIN_RES = 10.0    # grid used by the acceptance gates
+FINE_RES = 5.0     # grid used for figures and the reference comparison
 
 # ---------------------------------------------------------------- sources
 STAC_ROOTS = (
@@ -182,6 +248,17 @@ ALTI_MAX_YEAR = 2024          # never take a tile flown after the event
 ALTI_POST_YEAR = 2025         # tiles of this year are kept apart as "post" candidates
 ALTI_PREFERRED_SUFFIX = "_2_2056_5728.tif"     # 2 m GeoTIFF
 ALTI_FALLBACK_SUFFIX = "_0.5_2056_5728.tif"    # 0.5 m GeoTIFF
+
+# Pre-event LiDAR surface model (swissSURFACE3D Raster). Together with
+# swissALTI3D it gives object height (trees, houses) that is independent of
+# both Rapid Mapping flights: the land-cover mask for the noise analysis.
+# Note: "ch.swisstopo.swisssurface3d" (without -raster) is the LAS point cloud.
+SURF_COLLECTION = "ch.swisstopo.swisssurface3d-raster"
+SURF_MAX_YEAR = 2024
+SURF_BBOX_LV95 = (2627000.0, 1137500.0, 2632000.0, 1141600.0)  # 19 May flight area
+SURF_MERGE_RES = 1.0       # mosaic the 0.5 m tiles at 1 m to save memory
+BARE_MAX_M = 0.5           # object height below this = bare ground
+CANOPY_MIN_M = 3.0         # object height above this = canopy or building
 
 # swisstopo Rapid Mapping flights (collection of special flights).
 RAM_COLLECTION = "ch.swisstopo.spezialbefliegungen"
@@ -234,11 +311,46 @@ DEPOSIT_ELEV_MAX_M = 2400.0
 ARTEFACT_ELEV_MIN_M = 3400.0
 
 # ---------------------------------------------------------------- reference
-# Selected files of Kang et al. 2026 (Zenodo 21511788), extracted by hand.
+# Selected files of Kang et al. 2026 (Zenodo 21511788), see extract_reference.py.
 REF = ROOT / "data" / "ref" / "blatten_clean"
 REF_DEPOSIT = REF / "Data" / "DEM_ortho" / "tiff_files" / "deposit_all_5m.tiff"
 REF_SHALTOP = REF / "Simulations" / "Shaltop" / "Voellmy"
 REF_THICKNESS_MIN_M = 0.05   # thickness threshold used in their misfit table
+REF_MISFITS = REF / "Data" / "blatten_misfits.csv"
+REF_ZIP = RAW / "zenodo" / "blatten_clean.zip"
+REF_PATTERNS = (
+    "blatten_clean/README_Blatten.md", "blatten_clean/environment.yml",
+    "blatten_clean/Data/blatten_misfits.csv",
+    "blatten_clean/Data/Seismic/*",
+    "blatten_clean/Data/DEM_ortho/tiff_files/deposit_all_*",
+    "blatten_clean/Data/DEM_ortho/tiff_files/mask_*",
+    "blatten_clean/Data/DEM_ortho/tiff_files/DEM_swissalt3d2024_*",
+    "blatten_clean/Data/DEM_ortho/shp_files/fig1_*",
+    "blatten_clean/Data/DEM_ortho/shp_files/Fam*",
+    "blatten_clean/Data/DEM_ortho/shp_files/merged_boundary.gpkg",
+    "blatten_clean/Data/DEM_ortho/shp_files/flowlines.geojson",
+    "blatten_clean/Simulations/Shaltop/*/params.txt",
+    "blatten_clean/Simulations/Shaltop/*/z.d",
+    "blatten_clean/Simulations/Shaltop/*/m.d",
+    "blatten_clean/Simulations/Shaltop/*/data2/*.d",
+    "blatten_clean/Simulations/Shaltop/*/data2/plotmat.dat",
+    "blatten_clean/Simulations/MPM/*/force_history.csv",
+    "blatten_clean/Codes/visualization/utils/*.py",
+    "blatten_clean/Codes/visualization/00[34]_*.ipynb",
+)
+REF_SUMMARY = DEM / "ref_summary.json"
+
+# ---------------------------------------------------------------- gates
+# Acceptance tolerances of test_phase1.py. Two-sided where a reference exists.
+TOL_SOURCE_VOLUME = 0.15        # T6: source volume vs published
+TOL_GRID_SPREAD = 0.03          # T8: spread of the source volume over the grids
+TOL_COREG_MEDIAN_M = 0.25       # T9: bare stable ground, independent mask
+TOL_COREG_NMAD_M = 1.0
+MIN_STABLE_AREA_KM2 = 0.2
+TOL_DEPOSIT_VOLUME = 0.10       # T10: deposit volume inside published footprint
+MIN_DEPOSIT_CORR = 0.8          # T11: thickness pattern vs published raster
+MAX_DEPOSIT_NMAD_M = 2.0
+TOL_RELEASE_VOLUME = 0.01       # T13: SHALTOP release, vertical, vs their table
 ```
 
 ### `fetch_data.py`
@@ -251,9 +363,11 @@ Sources (all free, no login):
   1. swissALTI3D tiles (pre-event bare-earth terrain)      -> data/raw/swissalti3d
   2. swisstopo Rapid Mapping elevation models, 19 + 30 May -> data/raw/rapidmapping
   3. Zenodo record of Kang et al. 2026 (reference data)    -> data/raw/zenodo
+  4. swissSURFACE3D Raster tiles (pre-event LiDAR surface)  -> data/raw/swisssurface3d
 
 Idempotent: a file that is already complete is skipped. Every file is logged
-in data/raw/manifest.json with URL, size and SHA-256.
+in data/raw/manifest.json with URL, size, our SHA-256 and, where the provider
+publishes one, the provider's checksum (verified by test_phase1.py, gate T7).
 
 Run:  python fetch_data.py
 """
@@ -303,12 +417,33 @@ def sha256(path):
     return h.hexdigest()
 
 
-def download(url, dest, manifest, group):
+def provider_checksum(asset):
+    """Checksum published by the data provider, as {"sha256": hex} or {"md5": hex}.
+
+    swisstopo STAC: multihash in "file:checksum" (v1) or "checksum:multihash"
+    (v0.9); the prefix 1220 means SHA-256. Zenodo: "checksum": "md5:<hex>".
+    """
+    if not asset:
+        return {}
+    mh = asset.get("file:checksum") or asset.get("checksum:multihash")
+    if isinstance(mh, str) and mh.lower().startswith("1220") and len(mh) == 68:
+        return {"sha256": mh[4:].lower()}
+    ck = asset.get("checksum")
+    if isinstance(ck, str) and ck.startswith("md5:"):
+        return {"md5": ck[4:].lower()}
+    return {}
+
+
+def download(url, dest, manifest, group, asset=None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     key = str(dest.relative_to(C.RAW))
+    prov = provider_checksum(asset)
     head = S.head(url, timeout=60, allow_redirects=True)
     size = int(head.headers.get("Content-Length", 0))
     if dest.exists() and key in manifest and (size == 0 or dest.stat().st_size == size):
+        if prov and manifest[key].get("provider") != prov:
+            manifest[key]["provider"] = prov      # add checksum to an old entry
+            save_manifest(manifest)
         print(f"  skip   {key}")
         return
     print(f"  get    {key}  ({size / 1e6:.1f} MB)")
@@ -327,6 +462,8 @@ def download(url, dest, manifest, group):
         "bytes": dest.stat().st_size,
         "sha256": sha256(dest),
     }
+    if prov:
+        manifest[key]["provider"] = prov
     save_manifest(manifest)
 
 
@@ -341,12 +478,12 @@ def save_manifest(manifest):
     C.MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True))
 
 
-# ---------------------------------------------------------------- swissALTI3D
-def fetch_swissalti3d(manifest):
-    print("[1/3] swissALTI3D (pre-event terrain)")
-    w, s, e, n = transform_bounds(C.CRS, "EPSG:4326", *C.BBOX_LV95)
+# ---------------------------------------------------------------- tiled products
+def stac_tiles(collection, bbox_lv95):
+    """All items of a tiled collection in a box: {tile: {year: item}}."""
+    w, s, e, n = transform_bounds(C.CRS, "EPSG:4326", *bbox_lv95)
     data, _ = stac_get(
-        f"collections/{C.ALTI_COLLECTION}/items",
+        f"collections/{collection}/items",
         bbox=f"{w:.6f},{s:.6f},{e:.6f},{n:.6f}",
         limit=100,
     )
@@ -357,47 +494,74 @@ def fetch_swissalti3d(manifest):
             break
         data = get_json(nxt[0])
         items += data.get("features", [])
+    tiles = {}
+    for it in items:   # item id ends with _<year>_<tile>, e.g. swissalti3d_2024_2628-1139
+        m = re.search(r"_(\d{4})_(\d{4}-\d{4})$", it["id"])
+        if m:
+            tiles.setdefault(m.group(2), {})[int(m.group(1))] = it
+    return tiles
 
-    # item id looks like swissalti3d_2024_2628-1139 : keep newest year <= limit
-    best = {}
-    post = {}
-    seen_years = set()
-    for it in items:
-        m = re.match(r"swissalti3d_(\d{4})_(\d{4}-\d{4})$", it["id"])
-        if not m:
-            continue
-        year, tile = int(m.group(1)), m.group(2)
-        seen_years.add(year)
-        if year == C.ALTI_POST_YEAR:
-            post[tile] = (year, it)
-        if year > C.ALTI_MAX_YEAR:
-            continue
-        if tile not in best or year > best[tile][0]:
-            best[tile] = (year, it)
+
+def fetch_tile(it, group, suffixes, manifest):
+    assets = {a["href"]: a for a in it["assets"].values()}
+    for suf in suffixes:
+        pick = [h for h in assets if h.endswith(suf)]
+        if pick:
+            url = pick[0]
+            download(url, C.RAW / group / url.rsplit("/", 1)[1], manifest, group, assets[url])
+            return
+    raise SystemExit(f"no asset ending with {suffixes} in {it['id']}: {sorted(assets)}")
+
+
+# ---------------------------------------------------------------- swissALTI3D
+def fetch_swissalti3d(manifest):
+    print("[1/4] swissALTI3D (pre-event terrain)")
+    tiles = stac_tiles(C.ALTI_COLLECTION, C.BBOX_LV95)
+    years = sorted({y for t in tiles.values() for y in t})
+    best = {t: max(y for y in ys if y <= C.ALTI_MAX_YEAR)
+            for t, ys in tiles.items() if any(y <= C.ALTI_MAX_YEAR for y in ys)}
+    post = [t for t, ys in tiles.items() if C.ALTI_POST_YEAR in ys]
     if not best:
         raise SystemExit("no swissALTI3D tiles found for the bounding box")
-    print(f"  {len(best)} tiles, years available: {sorted(seen_years)}, "
-          f"used: {sorted({y for y, _ in best.values()})}")
-
+    print(f"  {len(best)} tiles, years available: {years}, used: {sorted(set(best.values()))}")
     print(f"  {len(post)} tiles of {C.ALTI_POST_YEAR} kept apart in swissalti3d_post")
-    jobs = [("swissalti3d", v) for _, v in sorted(best.items())] + \
-           [("swissalti3d_post", v) for _, v in sorted(post.items())]
-    for group, (year, it) in jobs:
-        hrefs = [a["href"] for a in it["assets"].values()]
-        pick = [h for h in hrefs if h.endswith(C.ALTI_PREFERRED_SUFFIX)] or \
-               [h for h in hrefs if h.endswith(C.ALTI_FALLBACK_SUFFIX)]
-        if not pick:
-            raise SystemExit(f"no GeoTIFF asset in {it['id']}: {hrefs}")
-        url = pick[0]
-        download(url, C.RAW / group / url.rsplit("/", 1)[1], manifest, group)
+    suffixes = (C.ALTI_PREFERRED_SUFFIX, C.ALTI_FALLBACK_SUFFIX)
+    for t in sorted(best):
+        fetch_tile(tiles[t][best[t]], "swissalti3d", suffixes, manifest)
+    for t in sorted(post):
+        fetch_tile(tiles[t][C.ALTI_POST_YEAR], "swissalti3d_post", suffixes, manifest)
+
+
+# ---------------------------------------------------------------- swissSURFACE3D
+def fetch_swisssurface3d(manifest):
+    print("[4/4] swissSURFACE3D Raster (pre-event LiDAR surface, land-cover mask)")
+    tiles = stac_tiles(C.SURF_COLLECTION, C.SURF_BBOX_LV95)
+    years = sorted({y for t in tiles.values() for y in t})
+    best = {t: max(y for y in ys if y <= C.SURF_MAX_YEAR)
+            for t, ys in tiles.items() if any(y <= C.SURF_MAX_YEAR for y in ys)}
+    if not best:
+        print("  no tiles found: land-cover mask unavailable, gate T9 will be skipped")
+        return
+    print(f"  {len(best)} tiles, years available: {years}, used: {sorted(set(best.values()))}")
+    first = tiles[sorted(best)[0]][best[sorted(best)[0]]]
+    print("  assets of the first tile:")
+    for a in first["assets"].values():
+        print(f"      {a['href'].rsplit('/', 1)[1]}")
+    if not any(a["href"].endswith(".tif") for a in first["assets"].values()):
+        print("  no GeoTIFF in this collection: land-cover mask unavailable, "
+              "gate T9 will be skipped (check SURF_COLLECTION in config.py)")
+        return
+    for t in sorted(best):
+        fetch_tile(tiles[t][best[t]], "swisssurface3d", ("_0.5_2056_5728.tif", ".tif"), manifest)
 
 
 # ---------------------------------------------------------------- rapid mapping
 def fetch_rapidmapping(manifest):
-    print("[2/3] swisstopo Rapid Mapping elevation models")
+    print("[2/4] swisstopo Rapid Mapping elevation models")
     for tag, item_id in C.RAM_ITEMS.items():
         it, _ = stac_get(f"collections/{C.RAM_COLLECTION}/items/{item_id}")
         names = {a["href"].rsplit("/", 1)[1]: a["href"] for a in it["assets"].values()}
+        by_name = {a["href"].rsplit("/", 1)[1]: a for a in it["assets"].values()}
         print(f"  {tag}: {item_id}, assets:")
         for nm in sorted(names):
             print(f"      {nm}")
@@ -406,11 +570,12 @@ def fetch_rapidmapping(manifest):
             raise SystemExit(f"no elevation asset recognised in {item_id}; "
                              f"adjust ELEV_TOKENS in config.py")
         for nm, url in sorted(elev.items()):
-            download(url, C.RAW / "rapidmapping" / tag / nm, manifest, f"rapidmapping/{tag}")
+            download(url, C.RAW / "rapidmapping" / tag / nm, manifest, f"rapidmapping/{tag}",
+                     by_name[nm])
         for nm, url in sorted(names.items()):
             if nm.endswith(C.REFERENCE_SUFFIX):
                 download(url, C.RAW / "rapidmapping" / tag / nm, manifest,
-                         f"rapidmapping/{tag}/reference")
+                         f"rapidmapping/{tag}/reference", by_name[nm])
 
     print("  probe only (second-event candidates, nothing downloaded):")
     for tag, item_id in C.RAM_PROBE_ONLY.items():
@@ -426,7 +591,7 @@ def fetch_rapidmapping(manifest):
 
 # ---------------------------------------------------------------- zenodo
 def fetch_zenodo(manifest):
-    print("[3/3] Zenodo reference dataset (Kang et al. 2026)")
+    print("[3/4] Zenodo reference dataset (Kang et al. 2026)")
     if not C.FETCH_ZENODO:
         print("  disabled in config.py")
         return
@@ -435,7 +600,7 @@ def fetch_zenodo(manifest):
     print(f"  licence: {lic}")
     for f in rec.get("files", []):
         url = f["links"]["self"]
-        download(url, C.RAW / "zenodo" / f["key"], manifest, "zenodo")
+        download(url, C.RAW / "zenodo" / f["key"], manifest, "zenodo", f)
 
 
 def main():
@@ -443,8 +608,64 @@ def main():
     fetch_swissalti3d(manifest)
     fetch_rapidmapping(manifest)
     fetch_zenodo(manifest)
+    fetch_swisssurface3d(manifest)
+    nprov = sum(1 for v in manifest.values() if v.get("provider"))
+    print(f"provider checksums recorded for {nprov} of {len(manifest)} files")
     total = sum(v["bytes"] for v in manifest.values())
     print(f"done: {len(manifest)} files, {total / 1e9:.2f} GB, manifest {C.MANIFEST}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+### `extract_reference.py`
+
+```python
+#!/usr/bin/env python3
+"""Phase 1c: extract the needed files of the published reference dataset.
+
+Source: data/raw/zenodo/blatten_clean.zip (Kang et al. 2026, Zenodo 21511788,
+CC BY 4.0), downloaded by fetch_data.py. The archive is 13 GB unpacked; only
+the files matching config.REF_PATTERNS (about 60 MB) are extracted to data/ref.
+
+Idempotent: files that already exist with the right size are skipped.
+
+Run:  python extract_reference.py
+"""
+import fnmatch
+import shutil
+import sys
+import zipfile
+
+import config as C
+
+
+def main():
+    if not C.REF_ZIP.exists():
+        raise SystemExit(f"{C.REF_ZIP} not found, run fetch_data.py first")
+    out_root = C.REF.parent
+    done = skipped = size = 0
+    with zipfile.ZipFile(C.REF_ZIP) as z:
+        for info in z.infolist():
+            name = info.filename
+            if info.is_dir() or name.startswith("__MACOSX/"):
+                continue
+            if not any(fnmatch.fnmatch(name, pat) for pat in C.REF_PATTERNS):
+                continue
+            dest = out_root / name
+            if dest.exists() and dest.stat().st_size == info.file_size:
+                skipped += 1
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as src, open(dest, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            done += 1
+            size += info.file_size
+    print(f"extracted {done} files ({size / 1e6:.1f} MB), {skipped} already present, "
+          f"target {C.REF}")
+    for must in (C.REF_DEPOSIT, C.REF_MISFITS, C.REF_SHALTOP / "m.d", C.REF_SHALTOP / "z.d"):
+        print(f"   {'ok     ' if must.exists() else 'MISSING'} {must.relative_to(out_root)}")
 
 
 if __name__ == "__main__":
@@ -463,15 +684,22 @@ For each resolution in config.RESOLUTIONS, on one common LV95 grid:
   dsm_post   Rapid Mapping surface model, 30 May 2025
   dod_event  dsm_post - dsm_pre19   (surface vs surface: the clean event signal)
   dod_total  dsm_post - dtm_pre     (surface vs bare earth: has vegetation bias)
+  ndsm       swissSURFACE3D - swissALTI3D, both pre-event LiDAR: object height
+             (trees, houses). Independent of both flights: the land-cover mask.
 
 Outputs in data/dem:
   grid_<res>m.npz       all arrays (float32, NaN = no data) + georeference
   dod_event_<res>m.tif  GeoTIFF for QGIS
   summary.json          volume balance and noise statistics per resolution
+  provenance.json       git commit, package versions, config hash, time of the run
 
 Run:  python build_dem.py
 """
+import datetime
+import hashlib
 import json
+import platform
+import subprocess
 import sys
 
 import numpy as np
@@ -491,8 +719,11 @@ def target_grid(res):
     return from_origin(e0, n1, res, res), nx, ny
 
 
-def warp_to_grid(paths, res, valid=C.VALID_Z_M):
-    """Mosaic one or more rasters and resample (area average) to the grid."""
+def warp_to_grid(paths, res, valid=C.VALID_Z_M, merge_res=None):
+    """Mosaic one or more rasters and resample (area average) to the grid.
+
+    merge_res: optional coarser cell size for the mosaic step (memory saver).
+    """
     transform, nx, ny = target_grid(res)
     out = np.full((ny, nx), np.nan, dtype=np.float32)
     if not paths:
@@ -500,7 +731,8 @@ def warp_to_grid(paths, res, valid=C.VALID_Z_M):
     srcs = [rasterio.open(p) for p in paths]
     try:
         if len(srcs) > 1:
-            mos, mtr = merge(srcs, nodata=np.nan, dtype="float32")
+            kw = {"res": merge_res, "resampling": Resampling.average} if merge_res else {}
+            mos, mtr = merge(srcs, nodata=np.nan, dtype="float32", **kw)
             data, src_tr, src_crs, src_nd = mos[0], mtr, srcs[0].crs, np.nan
         else:
             s = srcs[0]
@@ -597,6 +829,26 @@ def zones(g, res):
     return out
 
 
+def provenance():
+    """What produced the outputs: code version, environment, configuration."""
+    def git(*args):
+        try:
+            return subprocess.run(("git",) + args, cwd=C.ROOT, capture_output=True,
+                                  text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    return {
+        "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "git_commit": git("rev-parse", "HEAD") or None,
+        "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "rasterio": rasterio.__version__,
+        "config_sha256": hashlib.sha256((C.ROOT / "src" / "config.py").read_bytes()).hexdigest()
+        if (C.ROOT / "src" / "config.py").exists() else None,
+    }
+
+
 def write_tif(path, arr, transform):
     with rasterio.open(
         path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1],
@@ -610,7 +862,9 @@ def main():
     C.DEM.mkdir(parents=True, exist_ok=True)
     alti = sorted((C.RAW / "swissalti3d").glob("*.tif"))
     alti_post = sorted((C.RAW / "swissalti3d_post").glob("*.tif"))
-    print(f"swissALTI3D {C.ALTI_POST_YEAR} tiles (post candidates): {len(alti_post)}")
+    surf = sorted((C.RAW / "swisssurface3d").glob("*.tif"))
+    print(f"swissALTI3D {C.ALTI_POST_YEAR} tiles (post candidates): {len(alti_post)}, "
+          f"swissSURFACE3D tiles (land-cover mask): {len(surf)}")
     def elev(tag):
         return sorted(p for p in (C.RAW / "rapidmapping" / tag).glob("*.tif")
                       if C.is_elevation(p.name))
@@ -637,12 +891,13 @@ def main():
         dod_total = dsm_post - dtm_pre
 
         ref_diff = warp_to_grid(ref, res, valid=C.VALID_DIFF_M)
+        ndsm = warp_to_grid(surf, res, merge_res=C.SURF_MERGE_RES) - dtm_pre
 
         np.savez_compressed(
             C.DEM / f"grid_{tag}.npz",
             dtm_pre=dtm_pre, dsm_pre19=dsm_pre19, dsm_post=dsm_post,
             dod_event=dod_event, dod_total=dod_total, ref_diff=ref_diff,
-            dtm_post=dtm_post, dod_dtm=dod_dtm,
+            dtm_post=dtm_post, dod_dtm=dod_dtm, ndsm=ndsm,
             e_min=C.BBOX_LV95[0], n_max=C.BBOX_LV95[3], res=res,
         )
         write_tif(C.DEM / f"dod_event_{tag}.tif", dod_event, transform)
@@ -658,6 +913,7 @@ def main():
         }
         write_tif(C.DEM / f"dod_dtm_{tag}.tif", dod_dtm, transform)
         summary[tag]["dtm_post_valid_fraction"] = float(np.isfinite(dtm_post).mean())
+        summary[tag]["ndsm_valid_fraction"] = float(np.isfinite(ndsm).mean())
         summary[tag]["zones"] = zones(
             {"dtm_pre": dtm_pre, "dsm_post": dsm_post, "dod_total": dod_total,
              "dod_event": dod_event, "dod_dtm": dod_dtm}, res)
@@ -681,6 +937,7 @@ def main():
               f"quiet NMAD {ev['quiet_nmad_m']}")
 
     (C.DEM / "summary.json").write_text(json.dumps(summary, indent=1))
+    (C.DEM / "provenance.json").write_text(json.dumps(provenance(), indent=1))
     print(f"written: {C.DEM / 'summary.json'}")
 
 
@@ -688,24 +945,481 @@ if __name__ == "__main__":
     sys.exit(main())
 ```
 
+### `compare_ref.py`
+
+```python
+#!/usr/bin/env python3
+"""Phase 1 addendum: our difference maps against the published deposit map.
+
+Reference: Kang et al. 2026, Zenodo 21511788, deposit_all_5m.tiff.
+Answers: why is our deposit gain (18 Mm3) twice the published one (9.3 Mm3)?
+
+Writes docs/figures/phase1_deposit_vs_ref.png and prints the budget.
+
+Run:  python compare_ref.py
+"""
+import csv
+import json
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.warp import reproject
+from scipy.ndimage import binary_dilation
+
+import config as C
+from build_dem import nmad, target_grid
+
+RES = C.FINE_RES
+
+
+def main():
+    g = np.load(C.DEM / f"grid_{RES:g}m.npz")
+    z, ev, tot = g["dtm_pre"], g["dod_event"], g["dod_total"]
+    transform, nx, ny = target_grid(RES)
+    cell = RES * RES / 1e6
+    M = {"resolution_m": RES}      # metrics for the acceptance gates
+
+    ref = np.full((ny, nx), np.nan, dtype=np.float32)
+    with rasterio.open(C.REF_DEPOSIT) as s:
+        a = s.read(1).astype(np.float32)
+        if s.nodata is not None:
+            a[a == s.nodata] = np.nan
+        a[~np.isfinite(a) | (np.abs(a) > 1e4)] = np.nan
+        ref_bounds = s.bounds
+        reproject(a, ref, src_transform=s.transform, src_crs=s.crs, src_nodata=np.nan,
+                  dst_transform=transform, dst_crs=C.CRS, dst_nodata=np.nan,
+                  resampling=Resampling.average)
+    cover = np.isfinite(ref)                       # extent of their raster
+    foot = cover & (ref > C.REF_THICKNESS_MIN_M)   # their deposit footprint
+    low = z < C.DEPOSIT_ELEV_MAX_M
+
+    M["ref_deposit_Mm3"] = float(np.nansum(ref[foot]) * cell)
+    M["ref_footprint_km2"] = float(foot.sum() * cell)
+    print(f"reference raster extent {tuple(round(v) for v in ref_bounds)}")
+    print(f"reference deposit: {np.nansum(ref[foot]) * cell:.2f} Mm3 on "
+          f"{foot.sum() * cell:.2f} km2, max {np.nanmax(ref):.1f} m, "
+          f"elevation {np.nanmin(z[foot]):.0f}..{np.nanmax(z[foot]):.0f} m\n")
+
+    def vol(d, m, thr=None):
+        k = m & np.isfinite(d)
+        if thr is not None:
+            k &= d > thr
+        return float(d[k].sum() * cell), float(k.sum() * cell)
+
+    print("our event map (30 May minus 19 May), gain above "
+          f"{C.GAIN_THRESHOLD_M:g} m, below {C.DEPOSIT_ELEV_MAX_M:g} m:")
+    rows = (("inside their footprint", foot & low),
+            ("outside footprint, inside their raster", cover & ~foot & low),
+            ("outside their raster", ~cover & low))
+    for name, m in rows:
+        v, a = vol(ev, m, C.GAIN_THRESHOLD_M)
+        print(f"   {name:42s} {v:6.2f} Mm3 on {a:5.2f} km2")
+    v, a = vol(ev, foot)
+    print(f"   net change inside footprint (no threshold)  {v:6.2f} Mm3 on {a:5.2f} km2")
+    print(f"   footprint covered by the 19 May flight: "
+          f"{np.isfinite(ev[foot]).mean():.2f}\n")
+
+    k = foot & np.isfinite(ev)
+    d = ev[k] - ref[k]
+    print("cell by cell inside the footprint, ours minus theirs:")
+    print(f"   median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
+          f"correlation {np.corrcoef(ev[k], ref[k])[0, 1]:.3f}")
+    for lo, hi in ((0, 5), (5, 15), (15, 40)):
+        kk = k & (ref >= lo) & (ref < hi)
+        if kk.any():
+            print(f"   where theirs is {lo:2d}-{hi:2d} m: ours median "
+                  f"{np.median(ev[kk]):+6.2f} m ({kk.sum()} cells)")
+
+    big = np.isfinite(ev) & (ev > 40.0) & low
+    print(f"\nour cells with gain above 40 m: {big.sum()} cells, "
+          f"{ev[big].sum() * cell:.2f} Mm3, of which inside their footprint: "
+          f"{(big & foot).sum()}")
+
+    # ---- same comparison with the bare-earth baseline (what they most likely used)
+    totp = np.clip(tot, 0, None)
+    k = foot & np.isfinite(tot)
+    d = totp[k] - ref[k]
+    print("\nour total map (30 May minus swissALTI3D 2024), negatives clipped, inside footprint:")
+    print(f"   volume {totp[k].sum() * cell:.2f} Mm3 (published {np.nansum(ref[foot]) * cell:.2f}), "
+          f"coverage {k.sum() / foot.sum():.2f}")
+    print(f"   ours minus theirs: median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
+          f"correlation {np.corrcoef(totp[k], ref[k])[0, 1]:.3f}")
+    M["deposit_in_footprint_Mm3"] = float(totp[k].sum() * cell)
+    M["deposit_footprint_coverage"] = float(k.sum() / foot.sum())
+    M["deposit_diff_median_m"] = float(np.median(d))
+    M["deposit_diff_nmad_m"] = nmad(d)
+    M["deposit_rmse_m"] = float(np.sqrt(np.mean(d ** 2)))
+    M["deposit_corr"] = float(np.corrcoef(totp[k], ref[k])[0, 1])
+
+    # ---- honest noise of the event map, by land cover (outside deposit and source)
+    e0, n0, e1, n1 = C.SOURCE_BOX_LV95
+    E = C.BBOX_LV95[0] + (np.arange(nx) + 0.5) * RES
+    N = C.BBOX_LV95[3] - (np.arange(ny) + 0.5) * RES
+    EE, NN = np.meshgrid(E, N)
+    srcbox = (EE > e0) & (EE < e1) & (NN > n0) & (NN < n1)
+    away = cover & ~binary_dilation(foot, iterations=10) & ~srcbox & np.isfinite(ev) & np.isfinite(tot)
+    print("\nnoise of the event map away from deposit and source:")
+    for name, m in (("bare ground (|total| < 1.5 m)", away & (np.abs(tot) < 1.5)),
+                    ("canopy (total > 5 m)", away & (tot > 5.0))):
+        if m.any():
+            x = ev[m]
+            print(f"   {name:30s} {m.sum() * cell:5.2f} km2: median {np.median(x):+.2f} m, "
+                  f"NMAD {nmad(x):.2f} m, p95 |x| {np.percentile(np.abs(x), 95):.1f} m, "
+                  f"gain above {C.GAIN_THRESHOLD_M:g} m: {x[x > C.GAIN_THRESHOLD_M].sum() * cell:.2f} Mm3")
+
+    # ---- the same split with a mask that is independent of both flights:
+    #      object height from pre-event LiDAR (swissSURFACE3D minus swissALTI3D)
+    ndsm = g["ndsm"] if "ndsm" in g.files else np.full_like(ev, np.nan)
+    far = cover & ~binary_dilation(foot, iterations=10) & ~srcbox & np.isfinite(ev) & np.isfinite(ndsm)
+    M["landcover"] = {}
+    if far.any():
+        print("\nnoise of the event map by independent land cover (pre-event LiDAR object height):")
+        for key, name, m in (("bare", f"bare ground (height < {C.BARE_MAX_M:g} m)", far & (np.abs(ndsm) < C.BARE_MAX_M)),
+                             ("canopy", f"canopy or building (height > {C.CANOPY_MIN_M:g} m)", far & (ndsm > C.CANOPY_MIN_M))):
+            if m.any():
+                x = ev[m]
+                M["landcover"][key] = {
+                    "area_km2": float(m.sum() * cell), "median_m": float(np.median(x)),
+                    "nmad_m": nmad(x), "p95_abs_m": float(np.percentile(np.abs(x), 95)),
+                    "gain_Mm3": float(x[x > C.GAIN_THRESHOLD_M].sum() * cell)}
+                r = M["landcover"][key]
+                print(f"   {name:36s} {r['area_km2']:5.2f} km2: median {r['median_m']:+.2f} m, "
+                      f"NMAD {r['nmad_m']:.2f} m, p95 |x| {r['p95_abs_m']:.1f} m, "
+                      f"gain above {C.GAIN_THRESHOLD_M:g} m: {r['gain_Mm3']:.2f} Mm3")
+    else:
+        print("\nno independent land-cover mask (run fetch_data.py and build_dem.py again)")
+
+    # ---- their SHALTOP release mass and terrain (ASCII, 8 m grid)
+    try:
+        with rasterio.open(C.REF_DEPOSIT.with_name("deposit_all_8m.tiff")) as s8:
+            tr8, w8, h8 = s8.transform, s8.width, s8.height
+        m = np.loadtxt(C.REF_SHALTOP / "m.d").reshape(h8, w8)
+        zz = np.loadtxt(C.REF_SHALTOP / "z.d").reshape(h8, w8)
+        ours8 = np.full((h8, w8), np.nan, dtype=np.float32)
+        reproject(z, ours8, src_transform=transform, src_crs=C.CRS, src_nodata=np.nan,
+                  dst_transform=tr8, dst_crs=C.CRS, dst_nodata=np.nan,
+                  resampling=Resampling.average)
+        ok = np.isfinite(ours8)
+        best = None
+        corrs = []
+        for name, f in (("rows north to south", lambda a: a), ("rows south to north", np.flipud)):
+            c = np.corrcoef(f(zz)[ok], ours8[ok])[0, 1]
+            print(f"\nSHALTOP z.d as '{name}': correlation with our terrain {c:.4f}", end="")
+            corrs.append(float(c))
+            if best is None or c > best[0]:
+                best = (c, name, f)
+        _, name, f = best
+        zz, m = f(zz), f(m)
+        off = float(np.nanmedian(ours8[ok] - zz[ok]))
+        print(f"\n   using '{name}', z offset {off:.1f} m, residual NMAD {nmad(ours8[ok] - zz[ok] - off):.2f} m")
+        gy, gx = np.gradient(zz, 8.0)
+        cosn = 1.0 / np.sqrt(1.0 + gx**2 + gy**2)
+        rel = m > 0
+        rr, cc = np.where(rel)
+        xe = tr8.c + (cc + 0.5) * tr8.a
+        yn = tr8.f + (rr + 0.5) * tr8.e
+        inbox = (xe > e0) & (xe < e1) & (yn > n0) & (yn < n1)
+        print(f"SHALTOP release: {rel.sum()} cells = {rel.sum() * 64 / 1e6:.3f} km2, max {m.max():.0f} m")
+        v_vert = float((m[rel] / cosn[rel]).sum() * 64 / 1e6)
+        raw = float(m.sum() * 64 / 1e6)
+        print(f"   volume with thickness read as slope-normal (h / cos) {v_vert:.2f} Mm3; "
+              f"plain sum of stored thickness x cell area {raw:.2f} "
+              f"(not a volume if thickness is slope-normal); "
+              f"mean slope {np.degrees(np.arccos(cosn[rel].mean())):.0f} deg")
+        table = None
+        if C.REF_MISFITS.exists():
+            with open(C.REF_MISFITS, newline="") as fh:
+                table = float(next(csv.DictReader(fh))["glacier_volume"]) / 1e6
+            print(f"   release volume in their misfit table: {table:.2f} Mm3")
+        M["shaltop"] = {
+            "orientation": name, "corr_best": max(corrs), "corr_other": min(corrs),
+            "z_offset_m": off, "z_residual_nmad_m": nmad(ours8[ok] - zz[ok] - off),
+            "release_cells": int(rel.sum()), "release_vertical_Mm3": v_vert,
+            "release_plain_sum_Mm3": raw, "release_table_Mm3": table,
+            "release_in_source_box": float(inbox.mean())}
+        print(f"   extent E {xe.min():.0f}..{xe.max():.0f}, N {yn.min():.0f}..{yn.max():.0f}, "
+              f"terrain {zz[rel].min() + off:.0f}..{zz[rel].max() + off:.0f} m")
+        print(f"   release cells inside our source box: {inbox.mean():.2f}")
+    except (OSError, ValueError) as e:
+        print(f"\nSHALTOP inputs not read: {e}")
+
+    # figure, cropped to their raster
+    rows_, cols_ = np.where(cover)
+    sl = (slice(rows_.min(), rows_.max() + 1), slice(cols_.min(), cols_.max() + 1))
+    ext = [(C.BBOX_LV95[0] + sl[1].start * RES) / 1e3, (C.BBOX_LV95[0] + sl[1].stop * RES) / 1e3,
+           (C.BBOX_LV95[3] - sl[0].stop * RES) / 1e3, (C.BBOX_LV95[3] - sl[0].start * RES) / 1e3]
+    fig, ax = plt.subplots(1, 3, figsize=(21, 6.5))
+    panels = ((np.where(foot, ref, np.nan), "Published deposit thickness (Kang et al. 2026)", "viridis", 0, 35),
+              (np.where(np.abs(ev) > 1, ev, np.nan), "Ours: 30 May minus 19 May 2025", "RdBu", -35, 35),
+              (np.where(cover, ev - np.nan_to_num(ref), np.nan), "Ours minus published", "RdBu", -20, 20))
+    for a, (d, title, cmap, lo, hi) in zip(ax, panels):
+        a.imshow(z[sl], cmap="gray", extent=ext)
+        im = a.imshow(d[sl], cmap=cmap, vmin=lo, vmax=hi, extent=ext, alpha=0.9)
+        a.contour(foot[sl].astype(float), levels=[0.5], colors="k", linewidths=0.7,
+                  extent=ext, origin="upper")
+        a.set_title(title, fontsize=10)
+        a.set_xlabel("E LV95 [km]"); a.set_ylabel("N LV95 [km]")
+        fig.colorbar(im, ax=a, shrink=0.75, label="m")
+    out = C.ROOT / "docs" / "figures" / "phase1_deposit_vs_ref.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout(); fig.savefig(out, dpi=130)
+    print(f"\nwritten: {out}")
+    C.REF_SUMMARY.write_text(json.dumps(M, indent=1))
+    print(f"written: {C.REF_SUMMARY}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
 ### `test_phase1.py`
 
 ```python
 #!/usr/bin/env python3
-"""Phase 1 acceptance test: is the open data complete and physically sane?
+"""Phase 1 acceptance gates on the real data.
 
-Six gates. Phase 1 closes only at 6/6.
+Revised 30 Dec 2026 after external review. Gates T4 (co-registration on
+pre-filtered cells) and T5 (order-of-magnitude balance) were retired: both
+could pass on wrong data. T6 lost its deposit half for the same reason.
+
+  T1   manifest integrity (files present, sizes)
+  T2   pre-event terrain coverage and range
+  T3   both flights cover the event centre
+  T6   source volume, two-sided against the published value
+  T7   checksums: local SHA-256 and the data providers' own checksums
+  T8   grid independence of the source volume (5, 10, 20 m)
+  T9   co-registration on bare stable ground, mask independent of both flights
+  T10  deposit volume inside the published footprint, two-sided
+  T11  deposit thickness pattern against the published raster
+  T12  orientation and georeference of the SHALTOP grid
+  T13  SHALTOP release volume with thickness read as slope-normal
+
+Status: PASS, FAIL, OPEN (known unresolved, documented) or SKIP (input missing).
+The synthetic pipeline test (T16) is in test_synthetic.py and needs no data.
 
 Run:  python test_phase1.py
 """
+import hashlib
 import json
 import sys
 
+import config as C
+
+KNOWN_OPEN = {"T11"}   # see docs/wiki/01-phase1-data.md, open points
+results = []
+
+
+def check(gate, name, ok, detail):
+    status = "PASS" if ok else ("OPEN" if gate in KNOWN_OPEN else "FAIL")
+    results.append(status)
+    print(f"[{status}] {gate:4s} {name}: {detail}")
+
+
+def skip(gate, name, why):
+    results.append("SKIP")
+    print(f"[SKIP] {gate:4s} {name}: {why}")
+
+
+def digest(path, algo):
+    h = hashlib.new(algo)
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main():
+    if not C.MANIFEST.exists():
+        raise SystemExit("no manifest, run fetch_data.py first")
+    man = json.loads(C.MANIFEST.read_text())
+
+    # T1 ---------------------------------------------------------------
+    bad = [k for k, v in man.items()
+           if not (C.RAW / k).exists() or (C.RAW / k).stat().st_size != v["bytes"]]
+    groups = {v["group"] for v in man.values()}
+    need = {"swissalti3d", "rapidmapping/pre19", "rapidmapping/post30"}
+    check("T1", "manifest integrity", not bad and need <= groups,
+          f"{len(man)} files, {len(bad)} broken, groups {sorted(groups)}")
+
+    summ_all = json.loads((C.DEM / "summary.json").read_text())
+    summ = summ_all[f"{C.MAIN_RES:g}m"]
+
+    # T2 ---------------------------------------------------------------
+    ok = (summ["dtm_valid_fraction"] > 0.99
+          and 1000.0 < summ["dtm_min_m"] < 1800.0
+          and 3000.0 < summ["dtm_max_m"] < 4100.0)
+    check("T2", "pre-event terrain", ok,
+          f"valid {summ['dtm_valid_fraction']:.3f}, "
+          f"z {summ['dtm_min_m']:.0f}..{summ['dtm_max_m']:.0f} m")
+
+    # T3 ---------------------------------------------------------------
+    import numpy as np
+    g = np.load(C.DEM / f"grid_{C.MAIN_RES:g}m.npz")
+    res = float(g["res"])
+    ce, cn = C.EVENT_CENTER_LV95
+    j = int((ce - float(g["e_min"])) / res)
+    i = int((float(g["n_max"]) - cn) / res)
+    win = (slice(max(i - 20, 0), i + 20), slice(max(j - 20, 0), j + 20))
+    c19 = float(np.isfinite(g["dsm_pre19"][win]).mean())
+    c30 = float(np.isfinite(g["dsm_post"][win]).mean())
+    check("T3", "flights cover event centre", c19 > 0.9 and c30 > 0.9,
+          f"19 May {c19:.2f}, 30 May {c30:.2f} (valid fraction, 400 m window)")
+
+    # T6 ---------------------------------------------------------------
+    ref = C.PUBLISHED_VOLUME_MM3
+    zt = summ["zones"]["dod_total"]
+    src = zt["source_loss_Mm3"]
+    dev = src / ref - 1.0
+    check("T6", "source volume", abs(dev) <= C.TOL_SOURCE_VOLUME and zt["source_coverage"] > 0.99,
+          f"{src:.2f} Mm3, {dev:+.1%} from published {ref} "
+          f"(tolerance {C.TOL_SOURCE_VOLUME:.0%}), coverage {zt['source_coverage']:.2f}")
+
+    # T7 ---------------------------------------------------------------
+    changed, prov_ok, prov_bad = [], 0, []
+    for k, v in sorted(man.items()):
+        if k in bad:
+            continue
+        p = C.RAW / k
+        if v.get("sha256") and digest(p, "sha256") != v["sha256"]:
+            changed.append(k)
+        for algo, want in (v.get("provider") or {}).items():
+            if digest(p, algo) == want:
+                prov_ok += 1
+            else:
+                prov_bad.append(k)
+    if prov_ok + len(prov_bad) == 0:
+        skip("T7", "checksums", f"{len(changed)} files changed since download; no provider "
+             f"checksums in the manifest yet, run fetch_data.py again")
+    else:
+        check("T7", "checksums", not changed and not prov_bad,
+              f"{len(man) - len(bad)} files re-hashed, {len(changed)} changed since download; "
+              f"provider checksum matched for {prov_ok}, mismatched for {len(prov_bad)}")
+
+    # T8 ---------------------------------------------------------------
+    vols = {f"{r:g}m": summ_all[f"{r:g}m"]["zones"]["dod_total"]["source_loss_Mm3"]
+            for r in C.RESOLUTIONS if f"{r:g}m" in summ_all}
+    if len(vols) < 3:
+        skip("T8", "grid independence", f"only {sorted(vols)} built")
+    else:
+        spread = (max(vols.values()) - min(vols.values())) / np.mean(list(vols.values()))
+        check("T8", "grid independence", spread <= C.TOL_GRID_SPREAD,
+              ", ".join(f"{k} {v:.2f}" for k, v in sorted(vols.items()))
+              + f" Mm3, spread {spread:.1%} (tolerance {C.TOL_GRID_SPREAD:.0%})")
+
+    # T9 .. T13 need the reference comparison ---------------------------
+    if not C.REF_SUMMARY.exists():
+        for gate, name in (("T9", "co-registration"), ("T10", "deposit volume"),
+                           ("T11", "deposit pattern"), ("T12", "SHALTOP grid"),
+                           ("T13", "SHALTOP release volume")):
+            skip(gate, name, "run extract_reference.py and compare_ref.py first")
+    else:
+        R = json.loads(C.REF_SUMMARY.read_text())
+
+        bare = R.get("landcover", {}).get("bare")
+        if not bare:
+            skip("T9", "co-registration", "no independent land-cover mask "
+                 "(swissSURFACE3D tiles missing)")
+        else:
+            ok = (abs(bare["median_m"]) <= C.TOL_COREG_MEDIAN_M
+                  and bare["nmad_m"] <= C.TOL_COREG_NMAD_M
+                  and bare["area_km2"] >= C.MIN_STABLE_AREA_KM2)
+            can = R["landcover"].get("canopy")
+            check("T9", "co-registration, bare stable ground", ok,
+                  f"{bare['area_km2']:.2f} km2, median {bare['median_m']:+.2f} m, "
+                  f"NMAD {bare['nmad_m']:.2f} m, p95 {bare['p95_abs_m']:.1f} m"
+                  + (f"; under canopy median {can['median_m']:+.2f} m, NMAD {can['nmad_m']:.2f} m"
+                     if can else ""))
+
+        dv = R["deposit_in_footprint_Mm3"] / R["ref_deposit_Mm3"] - 1.0
+        check("T10", "deposit volume in published footprint",
+              abs(dv) <= C.TOL_DEPOSIT_VOLUME and R["deposit_footprint_coverage"] > 0.99,
+              f"{R['deposit_in_footprint_Mm3']:.2f} Mm3, {dv:+.1%} from published "
+              f"{R['ref_deposit_Mm3']:.2f} (tolerance {C.TOL_DEPOSIT_VOLUME:.0%})")
+
+        check("T11", "deposit thickness pattern",
+              R["deposit_corr"] >= C.MIN_DEPOSIT_CORR
+              and R["deposit_diff_nmad_m"] <= C.MAX_DEPOSIT_NMAD_M,
+              f"correlation {R['deposit_corr']:.2f} (need {C.MIN_DEPOSIT_CORR}), "
+              f"NMAD {R['deposit_diff_nmad_m']:.2f} m (need {C.MAX_DEPOSIT_NMAD_M}), "
+              f"RMSE {R['deposit_rmse_m']:.2f} m")
+
+        sh = R.get("shaltop")
+        if not sh:
+            skip("T12", "SHALTOP grid", "m.d / z.d not read")
+            skip("T13", "SHALTOP release volume", "m.d / z.d not read")
+        else:
+            check("T12", "SHALTOP grid orientation",
+                  sh["corr_best"] > 0.999 and sh["corr_other"] < 0.5
+                  and sh["z_residual_nmad_m"] < 3.0,
+                  f"{sh['orientation']}: correlation {sh['corr_best']:.4f} "
+                  f"(other {sh['corr_other']:.2f}), residual NMAD {sh['z_residual_nmad_m']:.2f} m")
+            if sh.get("release_table_Mm3") is None:
+                skip("T13", "SHALTOP release volume", "misfit table not found")
+            else:
+                d1 = sh["release_vertical_Mm3"] / sh["release_table_Mm3"] - 1.0
+                d2 = sh["release_plain_sum_Mm3"] / sh["release_table_Mm3"] - 1.0
+                check("T13", "SHALTOP release volume", abs(d1) <= C.TOL_RELEASE_VOLUME,
+                      f"slope-normal reading {sh['release_vertical_Mm3']:.2f} Mm3 ({d1:+.1%}), "
+                      f"plain sum {sh['release_plain_sum_Mm3']:.2f} ({d2:+.1%}), "
+                      f"their table {sh['release_table_Mm3']:.2f}")
+
+    n = {s: results.count(s) for s in ("PASS", "OPEN", "SKIP", "FAIL")}
+    print(f"\nphase 1 gates: {n['PASS']} passed, {n['OPEN']} open, "
+          f"{n['SKIP']} skipped, {n['FAIL']} failed")
+    return 1 if n["FAIL"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+### `test_synthetic.py`
+
+```python
+#!/usr/bin/env python3
+"""T16: the DEM pipeline on synthetic rasters with analytically known volumes.
+
+Needs no downloaded data. Builds small GeoTIFFs in a temporary directory and
+runs them through the same functions as the real data (build_dem.warp_to_grid
+and build_dem.balance), at 5, 10 and 20 m.
+
+Body: a box 100 m x 200 m x 10 m = 200 000 m3 exactly.
+
+  a  flat ground, box aligned with all grids
+  b  inclined ground (30 % and 50 % slope), same box
+  c  box shifted by (3 m, 7 m): cells are cut, tests area-average resampling
+  d  20 m x 20 m no-data hole inside the box: expected 196 000 m3
+  e  fill values (-3.4e38 block, +1e37 pixels) must not change the volume
+  f  a difference product next to the elevation raster must not be selected
+
+Two volume measures are reported:
+  net        sum of all elevation change x cell area (no threshold)
+  threshold  build_dem.balance(), counts only cells above GAIN_THRESHOLD_M
+
+Run:  python test_synthetic.py
+"""
+import sys
+import tempfile
+from pathlib import Path
+
 import numpy as np
+import rasterio
+from rasterio.transform import from_origin
 
 import config as C
 
-RES_TAG = f"{C.RESOLUTIONS[0]:g}m"
+C.BBOX_LV95 = (2600000.0, 1200000.0, 2601000.0, 1201000.0)   # 1 km test tile
+import build_dem as B   # noqa: E402  (after the bbox override)
+
+E0, N0, E1, N1 = C.BBOX_LV95
+SRC_RES = 1.0
+V_BOX = 100.0 * 200.0 * 10.0
+TOL_EXACT = 0.001
+TOL_THRESHOLD_5M = 0.05
 results = []
 
 
@@ -714,70 +1428,92 @@ def check(name, ok, detail):
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
 
 
+def coords():
+    n = int((E1 - E0) / SRC_RES)
+    e = E0 + (np.arange(n) + 0.5) * SRC_RES
+    nn = N1 - (np.arange(n) + 0.5) * SRC_RES
+    return np.meshgrid(e, nn)
+
+
+def write(path, arr, nodata=-3.4028234663852886e38):
+    with rasterio.open(path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1],
+                       count=1, dtype="float32", crs=C.CRS, nodata=nodata,
+                       transform=from_origin(E0, N1, SRC_RES, SRC_RES)) as d:
+        d.write(arr.astype("float32"), 1)
+
+
+def box(EE, NN, de=0.0, dn=0.0):
+    return ((EE > E0 + 400 + de) & (EE < E0 + 500 + de)
+            & (NN > N0 + 400 + dn) & (NN < N0 + 600 + dn))
+
+
+def volumes(pre_path, post_path, res):
+    pre = B.warp_to_grid([pre_path], res)
+    post = B.warp_to_grid([post_path], res)
+    dod = post - pre
+    net = float(np.nansum(dod) * res * res)
+    thr = B.balance(dod, pre, res)["gain_volume_Mm3"] * 1e6
+    return net, thr
+
+
 def main():
-    # 1 ---- every downloaded file is present with the recorded size
-    if not C.MANIFEST.exists():
-        raise SystemExit("no manifest, run fetch_data.py first")
-    man = json.loads(C.MANIFEST.read_text())
-    bad = [k for k, v in man.items()
-           if not (C.RAW / k).exists() or (C.RAW / k).stat().st_size != v["bytes"]]
-    groups = {v["group"] for v in man.values()}
-    need = {"swissalti3d", "rapidmapping/pre19", "rapidmapping/post30"}
-    check("T1 manifest integrity", not bad and need <= groups,
-          f"{len(man)} files, {len(bad)} broken, groups {sorted(groups)}")
+    EE, NN = coords()
+    tmp = Path(tempfile.mkdtemp(prefix="ahe_t16_"))
+    grounds = {
+        "a flat": np.full(EE.shape, 1500.0),
+        "b slope 30%": 1500.0 + 0.3 * (EE - E0),
+        "b slope 50%": 1500.0 + 0.5 * (NN - N0) + 0.1 * (EE - E0),
+    }
+    for name, ground in grounds.items():
+        write(tmp / "pre.tif", ground)
+        write(tmp / "post.tif", ground + 10.0 * box(EE, NN))
+        for res in (5.0, 10.0, 20.0):
+            net, thr = volumes(tmp / "pre.tif", tmp / "post.tif", res)
+            check(f"{name}, aligned box, {res:g} m",
+                  abs(net / V_BOX - 1) < TOL_EXACT and abs(thr / V_BOX - 1) < TOL_EXACT,
+                  f"net {net:.0f}, threshold {thr:.0f} (exact {V_BOX:.0f} m3)")
 
-    summ = json.loads((C.DEM / "summary.json").read_text())[RES_TAG]
-    g = np.load(C.DEM / f"grid_{RES_TAG}.npz")
-    res = float(g["res"])
+    ground = grounds["b slope 30%"]
+    write(tmp / "pre.tif", ground)
+    write(tmp / "post.tif", ground + 10.0 * box(EE, NN, 3.0, 7.0))
+    for res in (5.0, 10.0, 20.0):
+        net, thr = volumes(tmp / "pre.tif", tmp / "post.tif", res)
+        ok = abs(net / V_BOX - 1) < TOL_EXACT
+        if res == 5.0:
+            ok = ok and abs(thr / V_BOX - 1) < TOL_THRESHOLD_5M
+        check(f"c shifted box, {res:g} m", ok,
+              f"net {net:.0f} ({net / V_BOX - 1:+.2%}), "
+              f"threshold {thr:.0f} ({thr / V_BOX - 1:+.2%}, edge cells below "
+              f"{C.GAIN_THRESHOLD_M:g} m are dropped)")
 
-    # 2 ---- pre-event terrain covers the whole domain, elevations plausible
-    ok = (summ["dtm_valid_fraction"] > 0.99
-          and 1000.0 < summ["dtm_min_m"] < 1800.0
-          and 3000.0 < summ["dtm_max_m"] < 4100.0)
-    check("T2 pre-event DTM", ok,
-          f"valid {summ['dtm_valid_fraction']:.3f}, "
-          f"z {summ['dtm_min_m']:.0f}..{summ['dtm_max_m']:.0f} m")
+    post = ground + 10.0 * box(EE, NN)
+    hole = (EE > E0 + 440) & (EE < E0 + 460) & (NN > N0 + 500) & (NN < N0 + 520)
+    post_h = post.copy()
+    post_h[hole] = -3.4028234663852886e38
+    write(tmp / "post.tif", post_h)
+    for res in (5.0, 10.0, 20.0):
+        net, thr = volumes(tmp / "pre.tif", tmp / "post.tif", res)
+        want = V_BOX - 20 * 20 * 10
+        check(f"d no-data hole, {res:g} m", abs(net / want - 1) < TOL_EXACT,
+              f"net {net:.0f} (expected {want:.0f}: the hole is excluded, not filled)")
 
-    # 3 ---- both flights cover the event centre
-    ce, cn = C.EVENT_CENTER_LV95
-    j = int((ce - float(g["e_min"])) / res)
-    i = int((float(g["n_max"]) - cn) / res)
-    win = (slice(max(i - 20, 0), i + 20), slice(max(j - 20, 0), j + 20))
-    c19 = float(np.isfinite(g["dsm_pre19"][win]).mean())
-    c30 = float(np.isfinite(g["dsm_post"][win]).mean())
-    check("T3 flights cover event centre", c19 > 0.9 and c30 > 0.9,
-          f"19 May {c19:.2f}, 30 May {c30:.2f} (valid fraction, 400 m window)")
+    post_f = post.copy()
+    post_f[:50, :] = -3.4028234663852886e38          # block of declared fill
+    post_f[700:703, 700:703] = 1.5e37                # undeclared positive garbage
+    pre_f = ground.copy()
+    pre_f[:50, :] = -3.4028234663852886e38
+    write(tmp / "pre_f.tif", pre_f)
+    write(tmp / "post.tif", post_f, nodata=None)     # nodata flag missing on purpose
+    net, thr = volumes(tmp / "pre_f.tif", tmp / "post.tif", 5.0)
+    check("e fill values, 5 m", abs(net / V_BOX - 1) < TOL_EXACT,
+          f"net {net:.0f} (exact {V_BOX:.0f})")
 
-    ev = summ["event"]
+    names = ["ram-x-dsm-raster.tif", "ram-x-dsm-diff.tif", "ram-x-dsm-hillshade.tif"]
+    picked = [n for n in names if C.is_elevation(n)]
+    check("f asset selection", picked == ["ram-x-dsm-raster.tif"], f"selected {picked}")
 
-    # 4 ---- the two surface models are co-registered on stable terrain
-    med, nm = ev["quiet_median_m"], ev["quiet_nmad_m"]
-    ok = med is not None and abs(med) < 0.5 and nm < 1.5
-    check("T4 co-registration (stable terrain)", ok,
-          f"median {med} m, NMAD {nm} m")
-
-    # 5 ---- volume balance is of the published order of magnitude
-    loss, gain = ev["loss_volume_Mm3"], ev["gain_volume_Mm3"]
-    ref = C.PUBLISHED_VOLUME_MM3
-    ok = 0.3 * ref < loss < 2.5 * ref and 0.3 * ref < gain < 4.0 * ref
-    check("T5 volume balance", ok,
-          f"loss {loss:.2f} Mm3, gain {gain:.2f} Mm3 (published {ref} Mm3)")
-
-    # 6 ---- zone budget: source scar matches the published volume and
-    #        sits well above the deposit
-    zt = summ["zones"]["dod_total"]
-    ze = summ["zones"]["dod_event"]
-    src, dep = zt["source_loss_Mm3"], ze["deposit_gain_Mm3"]
-    zs, zd = zt["source_mean_elev_m"], ze["deposit_mean_elev_m"]
-    ok = (0.7 * ref < src < 1.4 * ref and dep > 0.7 * src
-          and zs is not None and zd is not None and zs - zd > 500.0)
-    check("T6 source and deposit zones", ok,
-          f"source {src:.2f} Mm3 at {zs:.0f} m (published {ref}), "
-          f"deposit {dep:.2f} Mm3 at {zd:.0f} m")
-
-    n = sum(results)
-    print(f"\nphase 1 acceptance: {n}/{len(results)}")
-    return 0 if n == len(results) else 1
+    print(f"\nT16 synthetic pipeline: {sum(results)}/{len(results)}")
+    return 0 if all(results) else 1
 
 
 if __name__ == "__main__":
@@ -803,7 +1539,7 @@ import numpy as np
 
 import config as C
 
-RES_TAG = f"{C.RESOLUTIONS[-1]:g}m"   # finest grid
+RES_TAG = f"{C.FINE_RES:g}m"
 BAND_M = 200.0
 CLIM_M = 60.0
 
@@ -875,185 +1611,6 @@ def main():
     for b, a1, a2, a3 in zip(lo, l_ev, g_ev, l_tot):
         print(f"{b:5.0f}-{b + BAND_M:<5.0f}  {a1:10.2f}  {a2:10.2f}  {a3:10.2f}")
     print(f"{'sum':11s}  {l_ev.sum():10.2f}  {g_ev.sum():10.2f}  {l_tot.sum():10.2f}")
-
-
-if __name__ == "__main__":
-    main()
-```
-
-### `compare_ref.py`
-
-```python
-#!/usr/bin/env python3
-"""Phase 1 addendum: our difference maps against the published deposit map.
-
-Reference: Kang et al. 2026, Zenodo 21511788, deposit_all_5m.tiff.
-Answers: why is our deposit gain (18 Mm3) twice the published one (9.3 Mm3)?
-
-Writes docs/figures/phase1_deposit_vs_ref.png and prints the budget.
-
-Run:  python compare_ref.py
-"""
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
-import rasterio
-from rasterio.enums import Resampling
-from rasterio.warp import reproject
-from scipy.ndimage import binary_dilation
-
-import config as C
-from build_dem import nmad, target_grid
-
-RES = 5.0
-
-
-def main():
-    g = np.load(C.DEM / f"grid_{RES:g}m.npz")
-    z, ev, tot = g["dtm_pre"], g["dod_event"], g["dod_total"]
-    transform, nx, ny = target_grid(RES)
-    cell = RES * RES / 1e6
-
-    ref = np.full((ny, nx), np.nan, dtype=np.float32)
-    with rasterio.open(C.REF_DEPOSIT) as s:
-        a = s.read(1).astype(np.float32)
-        if s.nodata is not None:
-            a[a == s.nodata] = np.nan
-        a[~np.isfinite(a) | (np.abs(a) > 1e4)] = np.nan
-        ref_bounds = s.bounds
-        reproject(a, ref, src_transform=s.transform, src_crs=s.crs, src_nodata=np.nan,
-                  dst_transform=transform, dst_crs=C.CRS, dst_nodata=np.nan,
-                  resampling=Resampling.average)
-    cover = np.isfinite(ref)                       # extent of their raster
-    foot = cover & (ref > C.REF_THICKNESS_MIN_M)   # their deposit footprint
-    low = z < C.DEPOSIT_ELEV_MAX_M
-
-    print(f"reference raster extent {tuple(round(v) for v in ref_bounds)}")
-    print(f"reference deposit: {np.nansum(ref[foot]) * cell:.2f} Mm3 on "
-          f"{foot.sum() * cell:.2f} km2, max {np.nanmax(ref):.1f} m, "
-          f"elevation {np.nanmin(z[foot]):.0f}..{np.nanmax(z[foot]):.0f} m\n")
-
-    def vol(d, m, thr=None):
-        k = m & np.isfinite(d)
-        if thr is not None:
-            k &= d > thr
-        return float(d[k].sum() * cell), float(k.sum() * cell)
-
-    print("our event map (30 May minus 19 May), gain above "
-          f"{C.GAIN_THRESHOLD_M:g} m, below {C.DEPOSIT_ELEV_MAX_M:g} m:")
-    rows = (("inside their footprint", foot & low),
-            ("outside footprint, inside their raster", cover & ~foot & low),
-            ("outside their raster", ~cover & low))
-    for name, m in rows:
-        v, a = vol(ev, m, C.GAIN_THRESHOLD_M)
-        print(f"   {name:42s} {v:6.2f} Mm3 on {a:5.2f} km2")
-    v, a = vol(ev, foot)
-    print(f"   net change inside footprint (no threshold)  {v:6.2f} Mm3 on {a:5.2f} km2")
-    print(f"   footprint covered by the 19 May flight: "
-          f"{np.isfinite(ev[foot]).mean():.2f}\n")
-
-    k = foot & np.isfinite(ev)
-    d = ev[k] - ref[k]
-    print("cell by cell inside the footprint, ours minus theirs:")
-    print(f"   median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
-          f"correlation {np.corrcoef(ev[k], ref[k])[0, 1]:.3f}")
-    for lo, hi in ((0, 5), (5, 15), (15, 40)):
-        kk = k & (ref >= lo) & (ref < hi)
-        if kk.any():
-            print(f"   where theirs is {lo:2d}-{hi:2d} m: ours median "
-                  f"{np.median(ev[kk]):+6.2f} m ({kk.sum()} cells)")
-
-    big = np.isfinite(ev) & (ev > 40.0) & low
-    print(f"\nour cells with gain above 40 m: {big.sum()} cells, "
-          f"{ev[big].sum() * cell:.2f} Mm3, of which inside their footprint: "
-          f"{(big & foot).sum()}")
-
-    # ---- same comparison with the bare-earth baseline (what they most likely used)
-    totp = np.clip(tot, 0, None)
-    k = foot & np.isfinite(tot)
-    d = totp[k] - ref[k]
-    print("\nour total map (30 May minus swissALTI3D 2024), negatives clipped, inside footprint:")
-    print(f"   volume {totp[k].sum() * cell:.2f} Mm3 (published {np.nansum(ref[foot]) * cell:.2f}), "
-          f"coverage {k.sum() / foot.sum():.2f}")
-    print(f"   ours minus theirs: median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
-          f"correlation {np.corrcoef(totp[k], ref[k])[0, 1]:.3f}")
-
-    # ---- honest noise of the event map, by land cover (outside deposit and source)
-    e0, n0, e1, n1 = C.SOURCE_BOX_LV95
-    E = C.BBOX_LV95[0] + (np.arange(nx) + 0.5) * RES
-    N = C.BBOX_LV95[3] - (np.arange(ny) + 0.5) * RES
-    EE, NN = np.meshgrid(E, N)
-    srcbox = (EE > e0) & (EE < e1) & (NN > n0) & (NN < n1)
-    away = cover & ~binary_dilation(foot, iterations=10) & ~srcbox & np.isfinite(ev) & np.isfinite(tot)
-    print("\nnoise of the event map away from deposit and source:")
-    for name, m in (("bare ground (|total| < 1.5 m)", away & (np.abs(tot) < 1.5)),
-                    ("canopy (total > 5 m)", away & (tot > 5.0))):
-        if m.any():
-            x = ev[m]
-            print(f"   {name:30s} {m.sum() * cell:5.2f} km2: median {np.median(x):+.2f} m, "
-                  f"NMAD {nmad(x):.2f} m, p95 |x| {np.percentile(np.abs(x), 95):.1f} m, "
-                  f"gain above {C.GAIN_THRESHOLD_M:g} m: {x[x > C.GAIN_THRESHOLD_M].sum() * cell:.2f} Mm3")
-
-    # ---- their SHALTOP release mass and terrain (ASCII, 8 m grid)
-    try:
-        with rasterio.open(C.REF_DEPOSIT.with_name("deposit_all_8m.tiff")) as s8:
-            tr8, w8, h8 = s8.transform, s8.width, s8.height
-        m = np.loadtxt(C.REF_SHALTOP / "m.d").reshape(h8, w8)
-        zz = np.loadtxt(C.REF_SHALTOP / "z.d").reshape(h8, w8)
-        ours8 = np.full((h8, w8), np.nan, dtype=np.float32)
-        reproject(z, ours8, src_transform=transform, src_crs=C.CRS, src_nodata=np.nan,
-                  dst_transform=tr8, dst_crs=C.CRS, dst_nodata=np.nan,
-                  resampling=Resampling.average)
-        ok = np.isfinite(ours8)
-        best = None
-        for name, f in (("rows north to south", lambda a: a), ("rows south to north", np.flipud)):
-            c = np.corrcoef(f(zz)[ok], ours8[ok])[0, 1]
-            print(f"\nSHALTOP z.d as '{name}': correlation with our terrain {c:.4f}", end="")
-            if best is None or c > best[0]:
-                best = (c, name, f)
-        _, name, f = best
-        zz, m = f(zz), f(m)
-        off = float(np.nanmedian(ours8[ok] - zz[ok]))
-        print(f"\n   using '{name}', z offset {off:.1f} m, residual NMAD {nmad(ours8[ok] - zz[ok] - off):.2f} m")
-        gy, gx = np.gradient(zz, 8.0)
-        cosn = 1.0 / np.sqrt(1.0 + gx**2 + gy**2)
-        rel = m > 0
-        rr, cc = np.where(rel)
-        xe = tr8.c + (cc + 0.5) * tr8.a
-        yn = tr8.f + (rr + 0.5) * tr8.e
-        inbox = (xe > e0) & (xe < e1) & (yn > n0) & (yn < n1)
-        print(f"SHALTOP release: {rel.sum()} cells = {rel.sum() * 64 / 1e6:.3f} km2, max {m.max():.0f} m")
-        print(f"   volume as slope-normal thickness {m.sum() * 64 / 1e6:.2f} Mm3, "
-              f"as vertical thickness {(m[rel] / cosn[rel]).sum() * 64 / 1e6:.2f} Mm3, "
-              f"mean slope {np.degrees(np.arccos(cosn[rel].mean())):.0f} deg")
-        print(f"   extent E {xe.min():.0f}..{xe.max():.0f}, N {yn.min():.0f}..{yn.max():.0f}, "
-              f"terrain {zz[rel].min() + off:.0f}..{zz[rel].max() + off:.0f} m")
-        print(f"   release cells inside our source box: {inbox.mean():.2f}")
-    except (OSError, ValueError) as e:
-        print(f"\nSHALTOP inputs not read: {e}")
-
-    # figure, cropped to their raster
-    rows_, cols_ = np.where(cover)
-    sl = (slice(rows_.min(), rows_.max() + 1), slice(cols_.min(), cols_.max() + 1))
-    ext = [(C.BBOX_LV95[0] + sl[1].start * RES) / 1e3, (C.BBOX_LV95[0] + sl[1].stop * RES) / 1e3,
-           (C.BBOX_LV95[3] - sl[0].stop * RES) / 1e3, (C.BBOX_LV95[3] - sl[0].start * RES) / 1e3]
-    fig, ax = plt.subplots(1, 3, figsize=(21, 6.5))
-    panels = ((np.where(foot, ref, np.nan), "Published deposit thickness (Kang et al. 2026)", "viridis", 0, 35),
-              (np.where(np.abs(ev) > 1, ev, np.nan), "Ours: 30 May minus 19 May 2025", "RdBu", -35, 35),
-              (np.where(cover, ev - np.nan_to_num(ref), np.nan), "Ours minus published", "RdBu", -20, 20))
-    for a, (d, title, cmap, lo, hi) in zip(ax, panels):
-        a.imshow(z[sl], cmap="gray", extent=ext)
-        im = a.imshow(d[sl], cmap=cmap, vmin=lo, vmax=hi, extent=ext, alpha=0.9)
-        a.contour(foot[sl].astype(float), levels=[0.5], colors="k", linewidths=0.7,
-                  extent=ext, origin="upper")
-        a.set_title(title, fontsize=10)
-        a.set_xlabel("E LV95 [km]"); a.set_ylabel("N LV95 [km]")
-        fig.colorbar(im, ax=a, shrink=0.75, label="m")
-    out = C.ROOT / "docs" / "figures" / "phase1_deposit_vs_ref.png"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout(); fig.savefig(out, dpi=130)
-    print(f"\nwritten: {out}")
 
 
 if __name__ == "__main__":

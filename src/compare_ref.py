@@ -8,6 +8,9 @@ Writes docs/figures/phase1_deposit_vs_ref.png and prints the budget.
 
 Run:  python compare_ref.py
 """
+import csv
+import json
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -20,7 +23,7 @@ from scipy.ndimage import binary_dilation
 import config as C
 from build_dem import nmad, target_grid
 
-RES = 5.0
+RES = C.FINE_RES
 
 
 def main():
@@ -28,6 +31,7 @@ def main():
     z, ev, tot = g["dtm_pre"], g["dod_event"], g["dod_total"]
     transform, nx, ny = target_grid(RES)
     cell = RES * RES / 1e6
+    M = {"resolution_m": RES}      # metrics for the acceptance gates
 
     ref = np.full((ny, nx), np.nan, dtype=np.float32)
     with rasterio.open(C.REF_DEPOSIT) as s:
@@ -43,6 +47,8 @@ def main():
     foot = cover & (ref > C.REF_THICKNESS_MIN_M)   # their deposit footprint
     low = z < C.DEPOSIT_ELEV_MAX_M
 
+    M["ref_deposit_Mm3"] = float(np.nansum(ref[foot]) * cell)
+    M["ref_footprint_km2"] = float(foot.sum() * cell)
     print(f"reference raster extent {tuple(round(v) for v in ref_bounds)}")
     print(f"reference deposit: {np.nansum(ref[foot]) * cell:.2f} Mm3 on "
           f"{foot.sum() * cell:.2f} km2, max {np.nanmax(ref):.1f} m, "
@@ -92,6 +98,12 @@ def main():
           f"coverage {k.sum() / foot.sum():.2f}")
     print(f"   ours minus theirs: median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
           f"correlation {np.corrcoef(totp[k], ref[k])[0, 1]:.3f}")
+    M["deposit_in_footprint_Mm3"] = float(totp[k].sum() * cell)
+    M["deposit_footprint_coverage"] = float(k.sum() / foot.sum())
+    M["deposit_diff_median_m"] = float(np.median(d))
+    M["deposit_diff_nmad_m"] = nmad(d)
+    M["deposit_rmse_m"] = float(np.sqrt(np.mean(d ** 2)))
+    M["deposit_corr"] = float(np.corrcoef(totp[k], ref[k])[0, 1])
 
     # ---- honest noise of the event map, by land cover (outside deposit and source)
     e0, n0, e1, n1 = C.SOURCE_BOX_LV95
@@ -109,6 +121,28 @@ def main():
                   f"NMAD {nmad(x):.2f} m, p95 |x| {np.percentile(np.abs(x), 95):.1f} m, "
                   f"gain above {C.GAIN_THRESHOLD_M:g} m: {x[x > C.GAIN_THRESHOLD_M].sum() * cell:.2f} Mm3")
 
+    # ---- the same split with a mask that is independent of both flights:
+    #      object height from pre-event LiDAR (swissSURFACE3D minus swissALTI3D)
+    ndsm = g["ndsm"] if "ndsm" in g.files else np.full_like(ev, np.nan)
+    far = cover & ~binary_dilation(foot, iterations=10) & ~srcbox & np.isfinite(ev) & np.isfinite(ndsm)
+    M["landcover"] = {}
+    if far.any():
+        print("\nnoise of the event map by independent land cover (pre-event LiDAR object height):")
+        for key, name, m in (("bare", f"bare ground (height < {C.BARE_MAX_M:g} m)", far & (np.abs(ndsm) < C.BARE_MAX_M)),
+                             ("canopy", f"canopy or building (height > {C.CANOPY_MIN_M:g} m)", far & (ndsm > C.CANOPY_MIN_M))):
+            if m.any():
+                x = ev[m]
+                M["landcover"][key] = {
+                    "area_km2": float(m.sum() * cell), "median_m": float(np.median(x)),
+                    "nmad_m": nmad(x), "p95_abs_m": float(np.percentile(np.abs(x), 95)),
+                    "gain_Mm3": float(x[x > C.GAIN_THRESHOLD_M].sum() * cell)}
+                r = M["landcover"][key]
+                print(f"   {name:36s} {r['area_km2']:5.2f} km2: median {r['median_m']:+.2f} m, "
+                      f"NMAD {r['nmad_m']:.2f} m, p95 |x| {r['p95_abs_m']:.1f} m, "
+                      f"gain above {C.GAIN_THRESHOLD_M:g} m: {r['gain_Mm3']:.2f} Mm3")
+    else:
+        print("\nno independent land-cover mask (run fetch_data.py and build_dem.py again)")
+
     # ---- their SHALTOP release mass and terrain (ASCII, 8 m grid)
     try:
         with rasterio.open(C.REF_DEPOSIT.with_name("deposit_all_8m.tiff")) as s8:
@@ -121,9 +155,11 @@ def main():
                   resampling=Resampling.average)
         ok = np.isfinite(ours8)
         best = None
+        corrs = []
         for name, f in (("rows north to south", lambda a: a), ("rows south to north", np.flipud)):
             c = np.corrcoef(f(zz)[ok], ours8[ok])[0, 1]
             print(f"\nSHALTOP z.d as '{name}': correlation with our terrain {c:.4f}", end="")
+            corrs.append(float(c))
             if best is None or c > best[0]:
                 best = (c, name, f)
         _, name, f = best
@@ -138,9 +174,23 @@ def main():
         yn = tr8.f + (rr + 0.5) * tr8.e
         inbox = (xe > e0) & (xe < e1) & (yn > n0) & (yn < n1)
         print(f"SHALTOP release: {rel.sum()} cells = {rel.sum() * 64 / 1e6:.3f} km2, max {m.max():.0f} m")
-        print(f"   volume as slope-normal thickness {m.sum() * 64 / 1e6:.2f} Mm3, "
-              f"as vertical thickness {(m[rel] / cosn[rel]).sum() * 64 / 1e6:.2f} Mm3, "
+        v_vert = float((m[rel] / cosn[rel]).sum() * 64 / 1e6)
+        raw = float(m.sum() * 64 / 1e6)
+        print(f"   volume with thickness read as slope-normal (h / cos) {v_vert:.2f} Mm3; "
+              f"plain sum of stored thickness x cell area {raw:.2f} "
+              f"(not a volume if thickness is slope-normal); "
               f"mean slope {np.degrees(np.arccos(cosn[rel].mean())):.0f} deg")
+        table = None
+        if C.REF_MISFITS.exists():
+            with open(C.REF_MISFITS, newline="") as fh:
+                table = float(next(csv.DictReader(fh))["glacier_volume"]) / 1e6
+            print(f"   release volume in their misfit table: {table:.2f} Mm3")
+        M["shaltop"] = {
+            "orientation": name, "corr_best": max(corrs), "corr_other": min(corrs),
+            "z_offset_m": off, "z_residual_nmad_m": nmad(ours8[ok] - zz[ok] - off),
+            "release_cells": int(rel.sum()), "release_vertical_Mm3": v_vert,
+            "release_plain_sum_Mm3": raw, "release_table_Mm3": table,
+            "release_in_source_box": float(inbox.mean())}
         print(f"   extent E {xe.min():.0f}..{xe.max():.0f}, N {yn.min():.0f}..{yn.max():.0f}, "
               f"terrain {zz[rel].min() + off:.0f}..{zz[rel].max() + off:.0f} m")
         print(f"   release cells inside our source box: {inbox.mean():.2f}")
@@ -168,6 +218,8 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout(); fig.savefig(out, dpi=130)
     print(f"\nwritten: {out}")
+    C.REF_SUMMARY.write_text(json.dumps(M, indent=1))
+    print(f"written: {C.REF_SUMMARY}")
 
 
 if __name__ == "__main__":
