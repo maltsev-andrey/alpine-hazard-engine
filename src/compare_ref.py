@@ -30,7 +30,8 @@ def main():
     g = np.load(C.DEM / f"grid_{RES:g}m.npz")
     z, ev, tot = g["dtm_pre"], g["dod_event"], g["dod_total"]
     transform, nx, ny = target_grid(RES)
-    cell = RES * RES / 1e6
+    cell_area_m2 = RES * RES
+    cell_area_km2 = cell_area_m2 / 1e6     # thickness [m] x area [km2] = volume [Mm3]
     M = {"resolution_m": RES}      # metrics for the acceptance gates
 
     ref = np.full((ny, nx), np.nan, dtype=np.float32)
@@ -47,18 +48,18 @@ def main():
     foot = cover & (ref > C.REF_THICKNESS_MIN_M)   # their deposit footprint
     low = z < C.DEPOSIT_ELEV_MAX_M
 
-    M["ref_deposit_Mm3"] = float(np.nansum(ref[foot]) * cell)
-    M["ref_footprint_km2"] = float(foot.sum() * cell)
+    M["ref_deposit_Mm3"] = float(np.nansum(ref[foot]) * cell_area_km2)
+    M["ref_footprint_km2"] = float(foot.sum() * cell_area_km2)
     print(f"reference raster extent {tuple(round(v) for v in ref_bounds)}")
-    print(f"reference deposit: {np.nansum(ref[foot]) * cell:.2f} Mm3 on "
-          f"{foot.sum() * cell:.2f} km2, max {np.nanmax(ref):.1f} m, "
+    print(f"reference deposit: {np.nansum(ref[foot]) * cell_area_km2:.2f} Mm3 on "
+          f"{foot.sum() * cell_area_km2:.2f} km2, max {np.nanmax(ref):.1f} m, "
           f"elevation {np.nanmin(z[foot]):.0f}..{np.nanmax(z[foot]):.0f} m\n")
 
     def vol(d, m, thr=None):
         k = m & np.isfinite(d)
         if thr is not None:
             k &= d > thr
-        return float(d[k].sum() * cell), float(k.sum() * cell)
+        return float(d[k].sum() * cell_area_km2), float(k.sum() * cell_area_km2)
 
     print("our event map (30 May minus 19 May), gain above "
           f"{C.GAIN_THRESHOLD_M:g} m, below {C.DEPOSIT_ELEV_MAX_M:g} m:")
@@ -86,7 +87,7 @@ def main():
 
     big = np.isfinite(ev) & (ev > 40.0) & low
     print(f"\nour cells with gain above 40 m: {big.sum()} cells, "
-          f"{ev[big].sum() * cell:.2f} Mm3, of which inside their footprint: "
+          f"{ev[big].sum() * cell_area_km2:.2f} Mm3, of which inside their footprint: "
           f"{(big & foot).sum()}")
 
     # ---- same comparison with the bare-earth baseline (what they most likely used)
@@ -94,11 +95,11 @@ def main():
     k = foot & np.isfinite(tot)
     d = totp[k] - ref[k]
     print("\nour total map (30 May minus swissALTI3D 2024), negatives clipped, inside footprint:")
-    print(f"   volume {totp[k].sum() * cell:.2f} Mm3 (published {np.nansum(ref[foot]) * cell:.2f}), "
+    print(f"   volume {totp[k].sum() * cell_area_km2:.2f} Mm3 (published {np.nansum(ref[foot]) * cell_area_km2:.2f}), "
           f"coverage {k.sum() / foot.sum():.2f}")
     print(f"   ours minus theirs: median {np.median(d):+.2f} m, NMAD {nmad(d):.2f} m, "
           f"correlation {np.corrcoef(totp[k], ref[k])[0, 1]:.3f}")
-    M["deposit_in_footprint_Mm3"] = float(totp[k].sum() * cell)
+    M["deposit_in_footprint_Mm3"] = float(totp[k].sum() * cell_area_km2)
     M["deposit_footprint_coverage"] = float(k.sum() / foot.sum())
     M["deposit_diff_median_m"] = float(np.median(d))
     M["deposit_diff_nmad_m"] = nmad(d)
@@ -117,9 +118,9 @@ def main():
                     ("canopy (total > 5 m)", away & (tot > 5.0))):
         if m.any():
             x = ev[m]
-            print(f"   {name:30s} {m.sum() * cell:5.2f} km2: median {np.median(x):+.2f} m, "
+            print(f"   {name:30s} {m.sum() * cell_area_km2:5.2f} km2: median {np.median(x):+.2f} m, "
                   f"NMAD {nmad(x):.2f} m, p95 |x| {np.percentile(np.abs(x), 95):.1f} m, "
-                  f"gain above {C.GAIN_THRESHOLD_M:g} m: {x[x > C.GAIN_THRESHOLD_M].sum() * cell:.2f} Mm3")
+                  f"gain above {C.GAIN_THRESHOLD_M:g} m: {x[x > C.GAIN_THRESHOLD_M].sum() * cell_area_km2:.2f} Mm3")
 
     # ---- the same split with a mask that is independent of both flights:
     #      object height from pre-event LiDAR (swissSURFACE3D minus swissALTI3D)
@@ -133,9 +134,9 @@ def main():
             if m.any():
                 x = ev[m]
                 M["landcover"][key] = {
-                    "area_km2": float(m.sum() * cell), "median_m": float(np.median(x)),
+                    "area_km2": float(m.sum() * cell_area_km2), "median_m": float(np.median(x)),
                     "nmad_m": nmad(x), "p95_abs_m": float(np.percentile(np.abs(x), 95)),
-                    "gain_Mm3": float(x[x > C.GAIN_THRESHOLD_M].sum() * cell)}
+                    "gain_Mm3": float(x[x > C.GAIN_THRESHOLD_M].sum() * cell_area_km2)}
                 r = M["landcover"][key]
                 print(f"   {name:36s} {r['area_km2']:5.2f} km2: median {r['median_m']:+.2f} m, "
                       f"NMAD {r['nmad_m']:.2f} m, p95 |x| {r['p95_abs_m']:.1f} m, "
@@ -166,18 +167,20 @@ def main():
         zz, m = f(zz), f(m)
         off = float(np.nanmedian(ours8[ok] - zz[ok]))
         print(f"\n   using '{name}', z offset {off:.1f} m, residual NMAD {nmad(ours8[ok] - zz[ok] - off):.2f} m")
-        gy, gx = np.gradient(zz, 8.0)
+        ref_dx_m = abs(tr8.a)                       # 8 m grid of the published runs
+        ref_cell_area_m2 = ref_dx_m * ref_dx_m
+        gy, gx = np.gradient(zz, ref_dx_m)
         cosn = 1.0 / np.sqrt(1.0 + gx**2 + gy**2)
         rel = m > 0
         rr, cc = np.where(rel)
         xe = tr8.c + (cc + 0.5) * tr8.a
         yn = tr8.f + (rr + 0.5) * tr8.e
         inbox = (xe > e0) & (xe < e1) & (yn > n0) & (yn < n1)
-        print(f"SHALTOP release: {rel.sum()} cells = {rel.sum() * 64 / 1e6:.3f} km2, max {m.max():.0f} m")
-        v_vert = float((m[rel] / cosn[rel]).sum() * 64 / 1e6)
-        raw = float(m.sum() * 64 / 1e6)
+        print(f"SHALTOP release: {rel.sum()} cells = {rel.sum() * ref_cell_area_m2 / 1e6:.3f} km2, max {m.max():.0f} m")
+        v_vert = float((m[rel] / cosn[rel]).sum() * ref_cell_area_m2 / 1e6)
+        raw = float(m.sum() * ref_cell_area_m2 / 1e6)
         print(f"   volume with thickness read as slope-normal (h / cos) {v_vert:.2f} Mm3; "
-              f"plain sum of stored thickness x cell area {raw:.2f} "
+              f"plain sum of stored thickness x cell_area_km2 area {raw:.2f} "
               f"(not a volume if thickness is slope-normal); "
               f"mean slope {np.degrees(np.arccos(cosn[rel].mean())):.0f} deg")
         table = None
