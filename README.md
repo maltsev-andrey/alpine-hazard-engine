@@ -107,6 +107,8 @@ pip install -r requirements.txt
 cd src
 python test_synthetic.py      # T16: pipeline on synthetic rasters with exact volumes, needs no data
 python test_flow.py           # S1 to S7: reference flow solver against analytic cases, needs no data
+python test_convergence.py    # S8: order of convergence on smooth exact solutions
+python flow_cases.py          # four canonical runs, compared bit for bit with recorded fingerprints
 python fetch_data.py          # 2.72 GB, idempotent, manifest with provider checksums
 python extract_reference.py   # 60 MB of the published reference dataset into data/ref
 python build_dem.py           # grids at 20, 10 and 5 m, difference maps, zone budget, provenance

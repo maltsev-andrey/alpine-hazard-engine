@@ -30,9 +30,11 @@ Numerics
 --------
   finite volumes, MUSCL reconstruction of (h, u, v) with the minmod limiter,
   HLL flux, Heun (SSP-RK2) time stepping, CFL 0.25
-  friction: Coulomb part applied as a velocity limiter (it can stop the flow
-  but never reverse it), Voellmy velocity-squared part implicit and exact in
-  its steady state; a cell stopped by friction in the second stage is at rest
+  friction: Coulomb part explicit from the stage-start state while the cell
+  keeps moving (second order in time), and a limiter that can stop the flow
+  but never reverse it when it starts from rest or comes to rest; Voellmy
+  velocity-squared part implicit, exact in its steady state, first order in
+  time; a cell stopped by friction in the second stage is at rest
   static faces: between two cells that are both exactly at rest the mass flux
   is zero, so a pile below the friction angle does not creep
 """
@@ -184,19 +186,39 @@ def _stage(h, qx, qy, geo, par, dt):
 
     wet1 = h1 > par.h_dry_m
     hs = np.where(wet1, h1, 1.0)
-    u1 = np.where(wet1, qx1 / hs, 0.0)
-    v1 = np.where(wet1, qy1 / hs, 0.0)
 
-    # Coulomb friction as a limiter on the horizontal velocity
-    w1 = u1 * geo.zx + v1 * geo.zy
-    uh = np.sqrt(u1 * u1 + v1 * v1)
-    uabs = np.sqrt(uh * uh + w1 * w1)
-    go = uabs > 0.0
-    ratio = np.where(go, uh / np.where(go, uabs, 1.0), 0.0)     # |u_h| / |U|
-    drop = dt * par.mu * G_M_S2 * geo.cos * ratio
-    keep = np.where(uh > drop, 1.0 - drop / np.where(uh > drop, uh, 1.0), 0.0)
-    u1 = u1 * keep
-    v1 = v1 * keep
+    # Coulomb friction, two branches.
+    # A: the cell was moving at the start of the stage and friction does not
+    #    stop it. Friction is evaluated from the stage-start state (direction,
+    #    thickness), which makes the stage a plain forward-Euler step and the
+    #    Heun average second-order accurate.
+    # B: the cell starts from rest or is about to stop. Friction acts against
+    #    the predicted velocity and is limited so that it can stop the flow but
+    #    never reverse it.
+    w0 = u * geo.zx + v * geo.zy
+    uh0 = np.sqrt(u * u + v * v)
+    uabs0 = np.sqrt(uh0 * uh0 + w0 * w0)
+    run0 = uh0 > 0.0
+    uh0s = np.where(run0, uh0, 1.0)
+    ratio0 = np.where(run0, uh0 / np.where(run0, uabs0, 1.0), 0.0)      # |u_h| / |U|
+    drop0 = dt * par.mu * G_M_S2 * geo.cos * ratio0 * h                 # momentum per area
+    along = (qx1 * u + qy1 * v) / uh0s                                  # predicted q along u0
+    branch_a = run0 & wet1 & (along > drop0)
+    qxa = qx1 - drop0 * u / uh0s
+    qya = qy1 - drop0 * v / uh0s
+
+    ub = np.where(wet1, qx1 / hs, 0.0)
+    vb = np.where(wet1, qy1 / hs, 0.0)
+    wb = ub * geo.zx + vb * geo.zy
+    uhb = np.sqrt(ub * ub + vb * vb)
+    uabsb = np.sqrt(uhb * uhb + wb * wb)
+    go = uabsb > 0.0
+    ratiob = np.where(go, uhb / np.where(go, uabsb, 1.0), 0.0)
+    dropb = dt * par.mu * G_M_S2 * geo.cos * ratiob                     # velocity
+    keep = np.where(uhb > dropb, 1.0 - dropb / np.where(uhb > dropb, uhb, 1.0), 0.0)
+
+    u1 = np.where(branch_a, qxa / hs, ub * keep)
+    v1 = np.where(branch_a, qya / hs, vb * keep)
 
     # Voellmy velocity-squared term, implicit
     if par.xi_m_s2 is not None:

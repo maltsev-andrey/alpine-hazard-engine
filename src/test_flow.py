@@ -59,32 +59,42 @@ def s1_rest():
           np.all(st.qx_m2_s == 0) and np.all(st.h_m == 3.0),
           f"{st.steps} steps, max |q| {np.max(np.abs(st.qx_m2_s)):.1e}")
 
-    # c: conical pile, flank 15 degrees, friction angle 25 degrees, flat bed
+    # c: conical pile, flank 15 degrees, friction angle 25 degrees, flat bed.
+    # A cone on a square grid has a staircase toe. It may settle once; the
+    # settlement has to be small against one stair step, stay at the toe,
+    # freeze, and shrink when the grid is refined.
+    def pile(n, dx, flank_deg, t_end):
+        yy, xx = np.mgrid[0:n, 0:n]
+        r = np.hypot(xx - n // 2, yy - n // 2) * dx
+        h0 = np.maximum(0.0, 12.0 - np.tan(np.radians(flank_deg)) * r)
+        g = F.Geometry(np.zeros((n, n)), dx)
+        s_ = F.new_state(h0)
+        F.run(s_, g, F.Params(mu=np.tan(np.radians(25.0))), t_end)
+        return g, s_, h0, r
+
     n, dx = 81, 2.0
-    yy, xx = np.mgrid[0:n, 0:n]
-    r = np.hypot(xx - n // 2, yy - n // 2) * dx
-    h = np.maximum(0.0, 12.0 - np.tan(np.radians(15.0)) * r)
-    geo = F.Geometry(np.zeros((n, n)), dx)
+    geo, st, h, r = pile(n, dx, 15.0, 20.0)
     par = F.Params(mu=np.tan(np.radians(25.0)))
-    st = F.new_state(h)
-    F.run(st, geo, par, 20.0)
     h20 = st.h_m.copy()
     F.run(st, geo, par, 40.0)
     d = st.h_m - h
+    stair_m = dx * np.tan(np.radians(15.0))
     r_toe = 12.0 / np.tan(np.radians(15.0))
     moved = d != 0
     near_toe = np.all(np.abs(r[moved] - r_toe) < 3 * dx) if moved.any() else True
+    _, st_fine, h_fine, _ = pile(161, 1.0, 15.0, 20.0)
+    settle, settle_fine = np.max(np.abs(d)), np.max(np.abs(st_fine.h_m - h_fine))
     check("S1c pile with flanks below the friction angle",
           np.all(st.qx_m2_s == 0) and np.all(st.qy_m2_s == 0) and np.array_equal(st.h_m, h20)
-          and np.max(np.abs(d)) < 1e-3 * h.max() and near_toe and st.h_m.max() == h.max(),
+          and settle < 0.05 * stair_m and near_toe and st.h_m.max() == h.max()
+          and settle_fine < settle and np.all(st_fine.qx_m2_s == 0),
           f"at rest and frozen between 20 s and 40 s; the staircase toe settled once by "
-          f"{np.max(np.abs(d)) * 1e3:.1f} mm in {np.count_nonzero(moved)} cells at the edge, "
-          f"rest of the {h.max():.0f} m pile unchanged")
+          f"{settle * 1e3:.1f} mm ({settle / stair_m:.1%} of one {stair_m * 1e3:.0f} mm stair step) "
+          f"in {np.count_nonzero(moved)} edge cells; on a 1 m grid the settlement is "
+          f"{settle_fine * 1e3:.1f} mm")
 
     # d: the same pile with flanks at 35 degrees must move
-    h = np.maximum(0.0, 12.0 - np.tan(np.radians(35.0)) * r)
-    st = F.new_state(h)
-    F.run(st, geo, par, 5.0)
+    geo, st, h, _ = pile(n, dx, 35.0, 5.0)
     v_err = abs(st.h_m.sum() - h.sum()) / h.sum()
     check("S1d pile above the friction angle collapses",
           st.h_m.max() < 0.9 * h.max() and v_err < 1e-12,
