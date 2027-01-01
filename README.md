@@ -54,7 +54,7 @@ See [docs/wiki/02-state-of-the-art.md](docs/wiki/02-state-of-the-art.md) for the
 |---|---|---|
 | 0 | Prior-art review and project claim | **closed** |
 | 1 | Open data, model grids, DEM of difference, volume balance | **completed**, one gate open |
-| 2 | CPU reference solver: depth-averaged flow on steep terrain, Coulomb and Voellmy friction, curvature term | in progress: verification done (S1 to S9), benchmark against the published SHALTOP runs next |
+| 2 | CPU reference solver: depth-averaged flow on steep terrain, Coulomb and Voellmy friction, curvature term, SHALTOP equations | in progress: verification done (S1 to S10), benchmark against the published SHALTOP runs next |
 | 3 | CUDA port, bit-identity against the reference | |
 | 4 | Batched ensemble engine: many scenarios per GPU launch | |
 | 5 | Bayesian posterior by direct sampling, constant friction, on deposit map and seismic force history | |
@@ -109,6 +109,7 @@ python test_synthetic.py      # T16: pipeline on synthetic rasters with exact vo
 python test_flow.py           # S1 to S7: reference flow solver against analytic cases, needs no data
 python test_convergence.py    # S8: order of convergence on smooth exact solutions
 python test_curvature.py      # S9: curvature term against point mechanics, needs no data
+python test_pressure.py       # S10: projected pressure term (Savage-Hutter form), needs no data
 python flow_cases.py          # five canonical runs, compared bit for bit with recorded fingerprints
 python fetch_data.py          # 2.72 GB, idempotent, manifest with provider checksums
 python extract_reference.py   # 60 MB of the published reference dataset into data/ref

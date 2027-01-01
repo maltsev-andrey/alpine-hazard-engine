@@ -14,10 +14,12 @@ reproduce them exactly.
 Initial conditions use only exactly rounded operations (+ - * / and integer
 arithmetic, no sin, tan or exp), so they are identical on every platform.
 
-Two reference files:
-  flow_ref_hashes.json      current model (phase 2c, with the curvature term)
-  flow_ref_hashes_2b.json   phase 2b model; reproduced with Params.curvature = False
-                            (checked by test_curvature.py, S9e)
+Three reference files:
+  flow_ref_hashes.json      current model (curvature term, projected pressure)
+  flow_ref_hashes_2c1.json  curvature term, isotropic pressure; reproduced with
+                            Params.pressure = "isotropic" (test_pressure.py, S10f)
+  flow_ref_hashes_2b.json   phase 2b model; reproduced with pressure "isotropic"
+                            and curvature False (test_curvature.py, S9e)
 
 Run:  python flow_cases.py
 """
@@ -101,9 +103,10 @@ def fingerprint(st):
     return h.hexdigest()
 
 
-def run_case(name, curvature=True):
+def run_case(name, curvature=True, pressure="projected"):
     geo, par, st, t_end = CASES[name]()
     par.curvature = curvature
+    par.pressure = pressure
     v0 = F.volume_m3(st, geo)
     F.run(st, geo, par, t_end)
     return geo, st, {

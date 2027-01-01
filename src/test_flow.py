@@ -12,6 +12,7 @@ answer; tolerances are fixed in this file.
       decelerating, and a frozen deposit after it stops
   S5  Voellmy terminal velocity: U = sqrt(xi h_normal (sin(theta) - mu cos(theta)))
   S6  dam break on a dry incline with friction against the analytic profile
+      of the Savage-Hutter model (pressure g cos^4 along the fall line)
   S7  positivity on rough terrain with wet/dry fronts; symmetry of a radial collapse
 
 Run:  python test_flow.py
@@ -224,17 +225,17 @@ def dam_break(nx, dx, t_end):
     st = F.new_state(np.tile(np.where(x < x_dam, h0, 0.0), (3, 1)))
     F.run(st, geo, F.Params(mu=mu, bc_y="periodic"), t_end)
     c2 = np.cos(np.radians(theta)) ** 2
-    g_psi = G * c2
-    m = g_psi * (np.tan(np.radians(theta)) - mu)
-    c0 = np.sqrt(g_psi * h0)
+    g_p = G * c2 * c2                             # pressure along the fall line: g cos^4
+    m = G * c2 * (np.tan(np.radians(theta)) - mu)
+    c0 = np.sqrt(g_p * h0)
     xi_ = (x - x_dam - 0.5 * m * st.t_s ** 2) / st.t_s
-    exact = np.where(xi_ < -c0, h0, np.where(xi_ > 2 * c0, 0.0, (2 * c0 - xi_) ** 2 / (9 * g_psi)))
+    exact = np.where(xi_ < -c0, h0, np.where(xi_ > 2 * c0, 0.0, (2 * c0 - xi_) ** 2 / (9 * g_p)))
     num = st.h_m[1]
     sel = (x > 0.1 * nx * dx)                    # away from the upstream boundary
     l1 = float(np.sum(np.abs(num - exact)[sel]) / np.sum(exact[sel]))
     level = 0.05 * h0                             # front = last cell above 5% of h0
     x_num = x[np.where(num > level)[0].max()]
-    x_ex = x_dam + 0.5 * m * st.t_s ** 2 + st.t_s * (2 * c0 - 3 * np.sqrt(g_psi * level))
+    x_ex = x_dam + 0.5 * m * st.t_s ** 2 + st.t_s * (2 * c0 - 3 * np.sqrt(g_p * level))
     return l1, x_num - x_ex, st
 
 

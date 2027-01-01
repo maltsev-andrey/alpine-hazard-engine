@@ -9,8 +9,11 @@ Exact solution used: a simple wave of the shallow-flow equations. On a
 uniform incline with Coulomb friction, and as long as everything moves
 downslope, the equations in the frame accelerating with
 m = g cos^2(theta) (tan(theta) - mu) are the frictionless ones, and a
-right-going simple wave obeys u' = 2 (c - c0), with c = sqrt(g_psi h)
+right-going simple wave obeys u' = 2 (c - c0), with c = sqrt(g_p h)
 constant along dX/dt = 3 c - 2 c0. It stays smooth until the wave breaks.
+For a wave along the fall line g_p = g cos^4(theta) (projected pressure,
+the Savage-Hutter value in horizontal coordinates); until phase 2c step 2b
+the solver and this test both used g cos^2(theta).
 
   S8a  space and time together: 1D simple wave on an incline with friction,
        grids of 8, 4, 2 and 1 m at fixed CFL
@@ -66,16 +69,18 @@ def wave_1d_setup(nx):
     x = (np.arange(nx) + 0.5) * dx
     tan_t = np.tan(np.radians(THETA))
     geo = F.Geometry(np.tile(-tan_t * x, (3, 1)), dx)
-    g_psi = G / (1.0 + tan_t * tan_t)
+    cos2 = 1.0 / (1.0 + tan_t * tan_t)
+    g_psi = G * cos2
+    g_p = g_psi * cos2                           # pressure along the fall line
     mu = np.tan(np.radians(DELTA))
     m = g_psi * (tan_t - mu)
-    c0 = np.sqrt(g_psi * H0)
+    c0 = np.sqrt(g_p * H0)
 
     def c_init(s):
-        return np.sqrt(g_psi * H0 * (1.0 + AMP * np.cos(2.0 * np.pi * s / L_M)))
+        return np.sqrt(g_p * H0 * (1.0 + AMP * np.cos(2.0 * np.pi * s / L_M)))
 
     c = c_init(x)
-    h = c * c / g_psi
+    h = c * c / g_p
     u = U0 + 2.0 * (c - c0)
     st = F.State(h_m=np.tile(h, (3, 1)), qx_m2_s=np.tile(h * u, (3, 1)),
                  qy_m2_s=np.zeros((3, nx)))
@@ -84,7 +89,7 @@ def wave_1d_setup(nx):
     def exact(t):
         s = x - U0 * t - 0.5 * m * t * t
         ce = simple_wave_c(s, t, c_init, c0)
-        return ce * ce / g_psi, U0 + m * t + 2.0 * (ce - c0)
+        return ce * ce / g_p, U0 + m * t + 2.0 * (ce - c0)
 
     return geo, par, st, exact
 

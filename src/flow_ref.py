@@ -9,11 +9,27 @@ Model (horizontal Cartesian grid, all quantities per unit density)
   h_m      vertical flow thickness [m]. Sum(h) * cell area is the volume, exactly.
   qx, qy   h times the horizontal velocity components [m2/s]
 
-  dh/dt  + d(qx)/dx + d(qy)/dy = 0
-  dqx/dt + d(qx u + g_psi h^2 / 2)/dx + d(qx v)/dy = -g_bed h dz/dx - friction_x
-  dqy/dt + d(qy u)/dx + d(qy v + g_psi h^2 / 2)/dy = -g_bed h dz/dy - friction_y
+  dh/dt + d(qx)/dx + d(qy)/dy = 0
+  d(u, v)/dt + (u, v).grad (u, v) = - g M grad(h cos^2 + z)
+                                    - kappa cos^2 grad z  -  friction
+  M = Id - cos^2 (grad z)(grad z)^T      projection onto the bed
+  cos^2(theta) = 1 / (1 + |grad z|^2)
 
-  g_psi = g cos^2(theta),  cos^2(theta) = 1 / (1 + |grad z|^2)
+  These are the equations of SHALTOP (Bouchut and Westdickenberg 2004;
+  Mangeney et al. 2007, eqs. A5, A6) rewritten for the horizontal velocity
+  and the vertical thickness. Since M grad z = cos^2 grad z, gravity along
+  the bed is g cos^2 grad z. The thickness gradient acts with g cos^4 along
+  the fall line and with g cos^2 across it; on a plane this is the
+  Savage-Hutter model.
+
+  In the code the diagonal part of the pressure is in the fluxes,
+    x sweep: gx h^2 / 2 with gx = g cos^2 (1 - cos^2 zx^2), y sweep likewise,
+  and the rest is a source term: the mixed part -g h M_xy d(h cos^2)/dy (and
+  x <-> y) and the terms with the gradient of cos^2, h^2 (ax, ay).
+  Params.pressure = "isotropic" gives the phase 2a form instead: g cos^2 in
+  both sweeps and no source. That form is too strong along the fall line by
+  1 / cos^2(theta); it is kept only to reproduce earlier results.
+
   g_bed = (g + kappa) cos^2(theta)
   kappa = u^2 z_xx + 2 u v z_xy + v^2 z_yy   [m/s2]
   kappa is the vertical acceleration a mass needs to stay on curved terrain
@@ -34,8 +50,11 @@ State.detached_cells. The driving term keeps its sign, as in SHALTOP
 Params.curvature = False removes kappa everywhere and reproduces the phase 2b
 results bit for bit.
 
-Not in this version (documented limits): curvature in the pressure term,
-earth-pressure coefficients other than 1, entrainment.
+Params.pressure = "isotropic" together with Params.curvature = False is the
+phase 2b model.
+
+Not in this version (documented limits): curvature in the pressure term (as
+in SHALTOP), earth-pressure coefficients other than 1, entrainment.
 
 Numerics
 --------
@@ -66,6 +85,7 @@ class Params:
     bc_x: str = "outflow"           # outflow | wall | periodic
     bc_y: str = "outflow"
     curvature: bool = True          # centripetal term in the bed pressure (kappa)
+    pressure: str = "projected"     # projected (SHALTOP form) | isotropic (phase 2a form)
 
 
 @dataclass
@@ -93,6 +113,18 @@ class Geometry:
         self.cos2 = 1.0 / (1.0 + self.zx * self.zx + self.zy * self.zy)
         self.cos = np.sqrt(self.cos2)
         self.g_psi = G_M_S2 * self.cos2
+        # projected pressure: M = Id - cos^2 grad z grad z^T
+        mxx = 1.0 - self.cos2 * self.zx * self.zx
+        myy = 1.0 - self.cos2 * self.zy * self.zy
+        self.mxy = -self.cos2 * self.zx * self.zy
+        self.gx_p = self.g_psi * mxx
+        self.gy_p = self.g_psi * myy
+        self.g_max_p = np.maximum(self.gx_p, self.gy_p)
+        # what the fluxes gx h^2/2, gy h^2/2 do not contain of -g h M grad(h cos^2)
+        dcx = np.gradient(self.cos2, self.dx_m, axis=1)
+        dcy = np.gradient(self.cos2, self.dx_m, axis=0)
+        self.ax_p = 0.5 * np.gradient(self.gx_p, self.dx_m, axis=1) - G_M_S2 * mxx * dcx
+        self.ay_p = 0.5 * np.gradient(self.gy_p, self.dx_m, axis=0) - G_M_S2 * myy * dcy
         # second derivatives as the gradient of the discrete gradient, so that
         # d/dt (u zx + v zy) along a path is consistent with zx, zy above
         self.zxx = np.gradient(self.zx, self.dx_m, axis=1)
@@ -170,6 +202,12 @@ def _velocities(h, qx, qy, par):
     return np.where(wet, qx / hs, 0.0), np.where(wet, qy / hs, 0.0), wet
 
 
+def _ddx(a, bc, dx):
+    """Central difference along axis 1 with the boundary condition bc."""
+    p = _pad(a, bc)
+    return (p[:, 3:-1] - p[:, 1:-3]) / (2.0 * dx)
+
+
 def _kappa(u, v, geo):
     """Vertical acceleration needed to follow the terrain at velocity (u, v) [m/s2]."""
     return u * u * geo.zxx + 2.0 * (u * v) * geo.zxy + v * v * geo.zyy
@@ -177,7 +215,8 @@ def _kappa(u, v, geo):
 
 def max_wave_speed(st, geo, par):
     u, v, _ = _velocities(st.h_m, st.qx_m2_s, st.qy_m2_s, par)
-    c = np.sqrt(geo.g_psi * np.maximum(st.h_m, 0.0))
+    g_wave = geo.g_max_p if par.pressure == "projected" else geo.g_psi
+    c = np.sqrt(g_wave * np.maximum(st.h_m, 0.0))
     return float(np.max(np.maximum(np.abs(u), np.abs(v)) + c))
 
 
@@ -188,8 +227,12 @@ def _stage(h, qx, qy, geo, par, dt):
     u, v, wet = _velocities(h, qx, qy, par)
     moving = (qx != 0.0) | (qy != 0.0)
 
-    fh, fn, ft, _ = _sweep(h, u, v, geo.g_psi, moving, par.bc_x)
-    gh, gn, gt, _ = _sweep(h.T, v.T, u.T, geo.g_psi.T, moving.T, par.bc_y)
+    projected = par.pressure == "projected"
+    if not projected and par.pressure != "isotropic":
+        raise ValueError(f"unknown pressure form: {par.pressure}")
+    gx, gy = (geo.gx_p, geo.gy_p) if projected else (geo.g_psi, geo.g_psi)
+    fh, fn, ft, _ = _sweep(h, u, v, gx, moving, par.bc_x)
+    gh, gn, gt, _ = _sweep(h.T, v.T, u.T, gy.T, moving.T, par.bc_y)
     gh, gn, gt = gh.T, gn.T, gt.T
 
     h1 = h - dt / dx * ((fh[:, 1:] - fh[:, :-1]) + (gh[1:, :] - gh[:-1, :]))
@@ -216,6 +259,14 @@ def _stage(h, qx, qy, geo, par, dt):
         detached = 0
     qx1 = qx1 - dt * g_bed * h * geo.zx
     qy1 = qy1 - dt * g_bed * h * geo.zy
+
+    # projected pressure: mixed part and cos^2-gradient part (see module text)
+    if projected:
+        pc = h * geo.cos2
+        dpx = _ddx(pc, par.bc_x, dx)
+        dpy = _ddx(pc.T, par.bc_y, dx).T
+        qx1 = qx1 + dt * (h * h * geo.ax_p - G_M_S2 * h * geo.mxy * dpy)
+        qy1 = qy1 + dt * (h * h * geo.ay_p - G_M_S2 * h * geo.mxy * dpx)
 
     wet1 = h1 > par.h_dry_m
     hs = np.where(wet1, h1, 1.0)

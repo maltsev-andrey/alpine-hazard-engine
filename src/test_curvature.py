@@ -24,7 +24,8 @@ blob and weighted with its thickness.
   S9c  valley axis at 45 degrees to the grid (uses the mixed derivative z_xy)
   S9d  fast flow over a crest: negative bed pressure, friction switched off
        (one time step, compared bit for bit with a frictionless step)
-  S9e  Params.curvature = False reproduces the phase 2b fingerprints bit for bit
+  S9e  curvature off and isotropic pressure reproduce the phase 2b fingerprints
+       bit for bit
   S9f  time step alone on the curved valley: the scheme stays second order
 
 Tolerances are fixed in this file. The blobs are 0.3 m thick, so the tests
@@ -244,10 +245,10 @@ def s9e_phase2b():
     old = json.loads(path.read_text())
     bad = []
     for name in old:
-        _, _, info = FC.run_case(name, curvature=False)
+        _, _, info = FC.run_case(name, curvature=False, pressure="isotropic")
         if info["sha256"] != old[name]["sha256"] or info["steps"] != old[name]["steps"]:
             bad.append(name)
-    check("S9e curvature off reproduces phase 2b bit for bit", not bad,
+    check("S9e curvature off, isotropic pressure: phase 2b bit for bit", not bad,
           f"{len(old) - len(bad)} of {len(old)} fingerprints identical"
           + (f", different: {bad}" if bad else ""))
 
