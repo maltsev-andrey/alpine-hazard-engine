@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Phase 2b: canonical runs of the reference solver with recorded fingerprints.
+"""Phase 2: canonical runs of the reference solver with recorded fingerprints.
 
-Four small cases that together exercise every branch of flow_ref.py (Coulomb
+Five small cases that together exercise every branch of flow_ref.py (Coulomb
 and Voellmy friction, wet/dry fronts, stopping, walls, open and periodic
-boundaries). Each final state (h, qx, qy as float64) is reduced to a SHA-256
+boundaries, curved terrain). Each final state (h, qx, qy as float64) is reduced to a SHA-256
 fingerprint.
 
 The fingerprints in docs/reference/flow_ref_hashes.json were recorded on the
@@ -13,6 +13,11 @@ reproduce them exactly.
 
 Initial conditions use only exactly rounded operations (+ - * / and integer
 arithmetic, no sin, tan or exp), so they are identical on every platform.
+
+Two reference files:
+  flow_ref_hashes.json      current model (phase 2c, with the curvature term)
+  flow_ref_hashes_2b.json   phase 2b model; reproduced with Params.curvature = False
+                            (checked by test_curvature.py, S9e)
 
 Run:  python flow_cases.py
 """
@@ -70,11 +75,22 @@ def case_dam_break_walls():
     return geo, F.Params(mu=0.1, bc_x="wall", bc_y="wall"), st, 25.0
 
 
+def case_valley_diagonal_coulomb():
+    """Parabolic valley whose axis runs diagonally: all three second derivatives act."""
+    n, dx = 96, 2.0
+    yy, xx = np.mgrid[0:n, 0:n]
+    z = ((xx + yy - n) ** 2) * 0.008
+    geo = F.Geometry(z, dx)
+    st = F.new_state(_column(n, 50, 50, 64, 2.0))
+    return geo, F.Params(mu=0.15), st, 25.0
+
+
 CASES = {
     "column_flat_coulomb": case_column_flat_coulomb,
     "rough_slope_voellmy": case_rough_slope_voellmy,
     "block_incline_stop": case_block_incline_stop,
     "dam_break_walls": case_dam_break_walls,
+    "valley_diagonal_coulomb": case_valley_diagonal_coulomb,
 }
 
 
@@ -85,8 +101,9 @@ def fingerprint(st):
     return h.hexdigest()
 
 
-def run_case(name):
+def run_case(name, curvature=True):
     geo, par, st, t_end = CASES[name]()
+    par.curvature = curvature
     v0 = F.volume_m3(st, geo)
     F.run(st, geo, par, t_end)
     return geo, st, {
@@ -98,6 +115,7 @@ def run_case(name):
         "outflow_m3": st.outflow_m3,
         "h_max_m": float(st.h_m.max()),
         "moving_cells": int(np.count_nonzero((st.qx_m2_s != 0) | (st.qy_m2_s != 0))),
+        "detached_cells": st.detached_cells,
     }
 
 
@@ -110,7 +128,7 @@ def main():
         out[name] = info
         np.savez_compressed(FIELD_DIR / f"{name}.npz", h_m=st.h_m, qx_m2_s=st.qx_m2_s,
                             qy_m2_s=st.qy_m2_s, z_m=geo.z_m, dx_m=geo.dx_m, t_s=st.t_s)
-        if recorded is None:
+        if recorded is None or name not in recorded:
             verdict = "recorded"
         elif recorded[name]["sha256"] == info["sha256"] and recorded[name]["steps"] == info["steps"]:
             verdict = "IDENTICAL"

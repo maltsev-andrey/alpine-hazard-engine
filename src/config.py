@@ -140,3 +140,26 @@ TOL_DEPOSIT_VOLUME = 0.10       # T10: deposit volume inside published footprint
 MIN_DEPOSIT_CORR = 0.8          # T11: thickness pattern vs published raster
 MAX_DEPOSIT_NMAD_M = 2.0
 TOL_RELEASE_VOLUME = 0.01       # T13: SHALTOP release, vertical, vs their table
+
+# ---------------------------------------------------------------- phase 2c gates
+# Benchmark of flow_ref.py against the published SHALTOP runs (Kang et al. 2026),
+# same terrain, same release mass, same friction parameters.
+# Fixed on 1 Jan 2027, before the first benchmark run. Metrics as defined in the
+# Supplementary Information S1 of the paper. A gate that fails stays OPEN in the
+# report; the tolerances are not adjusted afterwards.
+BENCH_RUNS = ("coulomb_8deg", "voellmy_5deg_xi2500")
+BENCH_FOOTPRINT_H_M = 0.05          # a cell belongs to the footprint above this thickness
+BENCH_BULK_DENSITY_KG_M3 = 1472.0   # for the force history, as in the paper
+BENCH_VOLUME_M3 = 9.35e6
+BENCH_FORCE_WINDOW_S = (40.0, 120.0)
+BENCH_FORCE_BAND_S = (15.0, 180.0)
+# code against code (our run against their run)
+TOL_BENCH_FOOTPRINT_IOU = 0.80      # intersection over union of the two footprints, at least
+TOL_BENCH_RMSE_RATIO = 0.50         # RMSE(ours, theirs) / RMSE(theirs, observed), at most
+TOL_BENCH_FORCE_CC = 0.90           # normalised cross-correlation of the force histories, at least
+TOL_BENCH_FORCE_PEAK = 0.15         # relative difference of the peak force magnitude, at most
+# code against observation (our metric against their published metric for the same run)
+TOL_BENCH_TRIMLINE_REL = 0.10       # relative difference of the trimline ratio, at most
+TOL_BENCH_THICKNESS_RMSE_REL = 0.10 # relative difference of the thickness RMSE, at most
+# bookkeeping that must hold in every run
+TOL_BENCH_VOLUME_BALANCE = 1.0e-10  # |volume + outflow - start| / start

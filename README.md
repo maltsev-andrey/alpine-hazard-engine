@@ -25,7 +25,7 @@
 | **Deposit volume recovered** | 9.32 Mm³ inside the published footprint, published value 9.33 Mm³ |
 | **Co-registration of the two flights** | bare ground: median -0.05 m, NMAD 0.38 m, p95 8.2 m; canopy: median +2.9 m, NMAD 5.9 m (mask from independent 2021 LiDAR) |
 | **Cross-check vs official swisstopo difference map** | median offset 0.05 m |
-| **Current state** | Phase 1 (data) completed. Gate suite revised after external review: 10 of 11 gates on real data pass, one (deposit thickness pattern) is open; synthetic pipeline test 17/17. No flow solver yet. |
+| **Current state** | Phase 1 (data) completed. Gate suite revised after external review: 10 of 11 gates on real data pass, one (deposit thickness pattern) is open; synthetic pipeline test 17/17. Phase 2 (CPU reference solver) in progress: verified on analytic cases including curved terrain; not yet run on the Blatten terrain. |
 
 ## Table of contents
 
@@ -54,7 +54,7 @@ See [docs/wiki/02-state-of-the-art.md](docs/wiki/02-state-of-the-art.md) for the
 |---|---|---|
 | 0 | Prior-art review and project claim | **closed** |
 | 1 | Open data, model grids, DEM of difference, volume balance | **completed**, one gate open |
-| 2 | CPU reference solver: depth-averaged flow on steep terrain, Voellmy friction | next |
+| 2 | CPU reference solver: depth-averaged flow on steep terrain, Coulomb and Voellmy friction, curvature term | in progress: verification done (S1 to S9), benchmark against the published SHALTOP runs next |
 | 3 | CUDA port, bit-identity against the reference | |
 | 4 | Batched ensemble engine: many scenarios per GPU launch | |
 | 5 | Bayesian posterior by direct sampling, constant friction, on deposit map and seismic force history | |
@@ -108,7 +108,8 @@ cd src
 python test_synthetic.py      # T16: pipeline on synthetic rasters with exact volumes, needs no data
 python test_flow.py           # S1 to S7: reference flow solver against analytic cases, needs no data
 python test_convergence.py    # S8: order of convergence on smooth exact solutions
-python flow_cases.py          # four canonical runs, compared bit for bit with recorded fingerprints
+python test_curvature.py      # S9: curvature term against point mechanics, needs no data
+python flow_cases.py          # five canonical runs, compared bit for bit with recorded fingerprints
 python fetch_data.py          # 2.72 GB, idempotent, manifest with provider checksums
 python extract_reference.py   # 60 MB of the published reference dataset into data/ref
 python build_dem.py           # grids at 20, 10 and 5 m, difference maps, zone budget, provenance

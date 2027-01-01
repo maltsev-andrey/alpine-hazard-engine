@@ -1,0 +1,54 @@
+{
+ "column_flat_coulomb": {
+  "sha256": "db4513561578859767c0509714592ad872f9042705acc40596e53b5b5d570f61",
+  "steps": 138,
+  "shape": [
+   65,
+   65
+  ],
+  "volume_m3": 20000.107628284488,
+  "volume_start_m3": 20976.0,
+  "outflow_m3": 975.8923717155118,
+  "h_max_m": 5.21773179441711,
+  "moving_cells": 3800
+ },
+ "rough_slope_voellmy": {
+  "sha256": "f4a2ccf2357565ee3096e7215fe98f8f39ad2046db87989f63c02e0f3a0b4718",
+  "steps": 758,
+  "shape": [
+   96,
+   96
+  ],
+  "volume_m3": 46649.3451925628,
+  "volume_start_m3": 167280.0,
+  "outflow_m3": 120630.65480743734,
+  "h_max_m": 2.597984451164776,
+  "moving_cells": 5816
+ },
+ "block_incline_stop": {
+  "sha256": "fa0cce93b492959b14deca8cdf6fc18012a039c8ca3913e298587af4a676ddd3",
+  "steps": 406,
+  "shape": [
+   3,
+   600
+  ],
+  "volume_m3": 7200.0,
+  "volume_start_m3": 7200.0,
+  "outflow_m3": 0.0,
+  "h_max_m": 6.000000000000015,
+  "moving_cells": 0
+ },
+ "dam_break_walls": {
+  "sha256": "d651376cac804b3ca88c00601ea93c14f86c98bc1ca434b096465890b2319be6",
+  "steps": 489,
+  "shape": [
+   64,
+   64
+  ],
+  "volume_m3": 51200.00000000001,
+  "volume_start_m3": 51200.0,
+  "outflow_m3": 0.0,
+  "h_max_m": 6.462088563200032,
+  "moving_cells": 0
+ }
+}

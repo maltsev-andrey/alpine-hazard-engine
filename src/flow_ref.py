@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 2a: CPU reference solver for thin granular flow on steep terrain.
+"""Phase 2: CPU reference solver for thin granular flow on steep terrain.
 
 Float64 NumPy. This is the ground truth for the later CUDA port; clarity and
 a fixed order of operations matter more than speed.
@@ -10,21 +10,32 @@ Model (horizontal Cartesian grid, all quantities per unit density)
   qx, qy   h times the horizontal velocity components [m2/s]
 
   dh/dt  + d(qx)/dx + d(qy)/dy = 0
-  dqx/dt + d(qx u + g_psi h^2 / 2)/dx + d(qx v)/dy = -g_psi h dz/dx - friction_x
-  dqy/dt + d(qy u)/dx + d(qy v + g_psi h^2 / 2)/dy = -g_psi h dz/dy - friction_y
+  dqx/dt + d(qx u + g_psi h^2 / 2)/dx + d(qx v)/dy = -g_bed h dz/dx - friction_x
+  dqy/dt + d(qy u)/dx + d(qy v + g_psi h^2 / 2)/dy = -g_bed h dz/dy - friction_y
 
   g_psi = g cos^2(theta),  cos^2(theta) = 1 / (1 + |grad z|^2)
-  ("gravity-corrected" shallow flow: exact for a mass sliding on a plane of
-  any inclination and orientation.)
+  g_bed = (g + kappa) cos^2(theta)
+  kappa = u^2 z_xx + 2 u v z_xy + v^2 z_yy   [m/s2]
+  kappa is the vertical acceleration a mass needs to stay on curved terrain
+  (centripetal term). With it, a mass sliding without friction on any smooth
+  terrain conserves its energy exactly; on a plane kappa is zero and the model
+  is the "gravity-corrected" shallow flow of phase 2a.
 
 Friction acts against the 3D velocity U = (u, v, u dz/dx + v dz/dy):
-  Coulomb   deceleration  mu g cos(theta)
-  Voellmy   deceleration  mu g cos(theta) + g |U|^2 / (xi h_normal)
+  Coulomb   deceleration  mu cos(theta) max(g + kappa, 0)
+  Voellmy   the same plus g |U|^2 / (xi h_normal)
   with h_normal = h cos(theta), the thickness normal to the bed.
 Its horizontal part is that deceleration times (u, v) / |U|.
+Where g + kappa < 0 the bed pressure would be negative (the flow would lift
+off over a crest): friction is zero there and the cell is counted in
+State.detached_cells. The driving term keeps its sign, as in SHALTOP
+(Bouchut and Westdickenberg 2004; Mangeney et al. 2007, eq. A6).
 
-Not in this version (documented limits): centripetal (curvature) correction
-of the normal stress, earth-pressure coefficients other than 1, entrainment.
+Params.curvature = False removes kappa everywhere and reproduces the phase 2b
+results bit for bit.
+
+Not in this version (documented limits): curvature in the pressure term,
+earth-pressure coefficients other than 1, entrainment.
 
 Numerics
 --------
@@ -54,6 +65,7 @@ class Params:
     vmax_m_s: float = 200.0         # speed cap, as in the published SHALTOP runs
     bc_x: str = "outflow"           # outflow | wall | periodic
     bc_y: str = "outflow"
+    curvature: bool = True          # centripetal term in the bed pressure (kappa)
 
 
 @dataclass
@@ -66,6 +78,7 @@ class State:
     outflow_m3: float = 0.0         # volume that left through open boundaries
     clipped_m3: float = 0.0         # volume added by clipping negative thickness
     capped_cells: int = 0           # cell updates where the speed cap acted
+    detached_cells: int = 0         # cell updates with negative bed pressure (g + kappa < 0)
 
 
 class Geometry:
@@ -80,6 +93,12 @@ class Geometry:
         self.cos2 = 1.0 / (1.0 + self.zx * self.zx + self.zy * self.zy)
         self.cos = np.sqrt(self.cos2)
         self.g_psi = G_M_S2 * self.cos2
+        # second derivatives as the gradient of the discrete gradient, so that
+        # d/dt (u zx + v zy) along a path is consistent with zx, zy above
+        self.zxx = np.gradient(self.zx, self.dx_m, axis=1)
+        self.zyy = np.gradient(self.zy, self.dx_m, axis=0)
+        self.zxy = 0.5 * (np.gradient(self.zx, self.dx_m, axis=0)
+                          + np.gradient(self.zy, self.dx_m, axis=1))
 
 
 # ------------------------------------------------------------------ helpers
@@ -151,6 +170,11 @@ def _velocities(h, qx, qy, par):
     return np.where(wet, qx / hs, 0.0), np.where(wet, qy / hs, 0.0), wet
 
 
+def _kappa(u, v, geo):
+    """Vertical acceleration needed to follow the terrain at velocity (u, v) [m/s2]."""
+    return u * u * geo.zxx + 2.0 * (u * v) * geo.zxy + v * v * geo.zyy
+
+
 def max_wave_speed(st, geo, par):
     u, v, _ = _velocities(st.h_m, st.qx_m2_s, st.qy_m2_s, par)
     c = np.sqrt(geo.g_psi * np.maximum(st.h_m, 0.0))
@@ -180,9 +204,18 @@ def _stage(h, qx, qy, geo, par, dt):
     clipped = float(-np.sum(h1[neg]) * geo.cell_area_m2)
     h1 = np.where(neg, 0.0, h1)
 
-    # gravity along the bed
-    qx1 = qx1 - dt * geo.g_psi * h * geo.zx
-    qy1 = qy1 - dt * geo.g_psi * h * geo.zy
+    # gravity along the bed, with the centripetal term from the stage-start velocity
+    if par.curvature:
+        gk0 = G_M_S2 + _kappa(u, v, geo)          # g + kappa, may be negative
+        g_bed = gk0 * geo.cos2
+        gn0 = np.maximum(gk0, 0.0)                # bed pressure cannot be negative
+        detached = int(np.count_nonzero(wet & (gk0 < 0.0)))
+    else:
+        g_bed = geo.g_psi
+        gn0 = G_M_S2
+        detached = 0
+    qx1 = qx1 - dt * g_bed * h * geo.zx
+    qy1 = qy1 - dt * g_bed * h * geo.zy
 
     wet1 = h1 > par.h_dry_m
     hs = np.where(wet1, h1, 1.0)
@@ -201,7 +234,7 @@ def _stage(h, qx, qy, geo, par, dt):
     run0 = uh0 > 0.0
     uh0s = np.where(run0, uh0, 1.0)
     ratio0 = np.where(run0, uh0 / np.where(run0, uabs0, 1.0), 0.0)      # |u_h| / |U|
-    drop0 = dt * par.mu * G_M_S2 * geo.cos * ratio0 * h                 # momentum per area
+    drop0 = dt * par.mu * gn0 * geo.cos * ratio0 * h                    # momentum per area
     along = (qx1 * u + qy1 * v) / uh0s                                  # predicted q along u0
     branch_a = run0 & wet1 & (along > drop0)
     qxa = qx1 - drop0 * u / uh0s
@@ -214,7 +247,8 @@ def _stage(h, qx, qy, geo, par, dt):
     uabsb = np.sqrt(uhb * uhb + wb * wb)
     go = uabsb > 0.0
     ratiob = np.where(go, uhb / np.where(go, uabsb, 1.0), 0.0)
-    dropb = dt * par.mu * G_M_S2 * geo.cos * ratiob                     # velocity
+    gnb = np.maximum(G_M_S2 + _kappa(ub, vb, geo), 0.0) if par.curvature else G_M_S2
+    dropb = dt * par.mu * gnb * geo.cos * ratiob                        # velocity
     keep = np.where(uhb > dropb, 1.0 - dropb / np.where(uhb > dropb, uhb, 1.0), 0.0)
 
     u1 = np.where(branch_a, qxa / hs, ub * keep)
@@ -242,14 +276,14 @@ def _stage(h, qx, qy, geo, par, dt):
 
     qx1 = np.where(wet1, h1 * u1, 0.0)
     qy1 = np.where(wet1, h1 * v1, 0.0)
-    return h1, qx1, qy1, out, clipped, int(np.count_nonzero(fast))
+    return h1, qx1, qy1, out, clipped, int(np.count_nonzero(fast)), detached
 
 
 # ------------------------------------------------------------------ stepping
 def step(st, geo, par, dt):
     """One Heun (SSP-RK2) step of size dt, in place."""
-    h1, qx1, qy1, o1, c1, n1 = _stage(st.h_m, st.qx_m2_s, st.qy_m2_s, geo, par, dt)
-    h2, qx2, qy2, o2, c2, n2 = _stage(h1, qx1, qy1, geo, par, dt)
+    h1, qx1, qy1, o1, c1, n1, d1 = _stage(st.h_m, st.qx_m2_s, st.qy_m2_s, geo, par, dt)
+    h2, qx2, qy2, o2, c2, n2, d2 = _stage(h1, qx1, qy1, geo, par, dt)
     st.h_m = 0.5 * (st.h_m + h2)
     # a cell that friction brought to rest in the second stage is at rest:
     # averaging would leave half of the old momentum and the flow would never
@@ -263,6 +297,7 @@ def step(st, geo, par, dt):
     st.outflow_m3 += 0.5 * (o1 + o2)
     st.clipped_m3 += 0.5 * (c1 + c2)
     st.capped_cells += n1 + n2
+    st.detached_cells += d1 + d2
     st.t_s += dt
     st.steps += 1
 
